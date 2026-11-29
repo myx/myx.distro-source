@@ -77,3 +77,11 @@ Each stage script reassigns them. The per-stage values are in [Formats](docs/for
 
 - `RebuildActions` and `RebuildKnownHosts` are the source stage of the pipeline. `myx.distro-deploy`'s `…FromDistro` commands run the same job on the built distro. Both stay where they are.
 - `ListProjectDeclares`, `ListProjectKeywords`, `ListProjectProvides` and `ListProjectSequence` answer for one project what `myx.distro-system`'s `ListDistro*` commands answer for all. Their only tie to source is an existence check of `$MDSC_SOURCE/<project>/project.inf`. They stay in this package.
+
+## A credential-class provides value is redacted
+
+- `ParseSourceProjectInfToCached.fn.include` writes the per-project `project-provides.txt`, and every index copies it from there. So the redaction belongs at this writer, not at its copies.
+- A `Provides` row shaped `<directive>:context-variable:<name>:<operation>[:<arrayKey>]:<value>` is replaced by the same row ending `:REDACTED`, when `<name>` holds a credential word as a whole `_`-separated segment.
+- The credential words are PASSWORD, PASSWD, HTPASSWD, PASSPHRASE, SECRET, TOKEN, APIKEY, API_KEY, PRIVATE_KEY, ACCESS_KEY and CREDENTIAL, with an optional plural `S`.
+- `import` and `source` rows are untouched, because they carry a file reference and no literal.
+- The name, the operation and the array key survive. A deploy that needs one of these values takes it through `import`, and that work is its own item.
