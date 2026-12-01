@@ -8,9 +8,10 @@ Distro ListDistroProvides --select-changed --filter-and-cut "source-prepare:incr
 | while read -r projectName ; do
 	PROJECT_DIR="$MMDAPP/source/${projectName#$MMDAPP/source/}"
 	GIT_CLEAN=no
-	GIT_ROOT="$( git -C "$PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null )"
+	# not a git checkout: the common case here, kept out of set -e
+	GIT_ROOT="$( git -C "$PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null || : )"
 	if [ -n "$GIT_ROOT" ] ; then
-		GIT_DIRTY="$( git -C "$GIT_ROOT" status --porcelain -- "$PROJECT_DIR" 2>/dev/null )"
+		GIT_DIRTY="$( git -C "$GIT_ROOT" status --porcelain -- "$PROJECT_DIR" )" || GIT_DIRTY=unreadable
 		[ -n "$GIT_DIRTY" ] || GIT_CLEAN=yes
 	fi
 	if [ yes = "$GIT_CLEAN" ] ; then
