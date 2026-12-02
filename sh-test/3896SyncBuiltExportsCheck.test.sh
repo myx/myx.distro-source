@@ -10,7 +10,11 @@
 ##   - two tags publish side by side, and neither disturbs the other;
 ##   - a file artefact lands under the name it was given;
 ##   - an absent artefact is reported on stderr, and the run goes on to its next row;
-##   - a missing argument stops.
+##   - a copy that cannot be written is reported as a failure, never as nothing to publish;
+##   - a missing argument stops;
+##   - the live declaration line parses into its three fields;
+##   - two folder rows at one target each keep their own file;
+##   - a target that leaves the export root is refused, and writes nothing outside it.
 ## The rig refuses to report unless the builder under test is the file it names, so a run
 ## that never loaded its subject cannot print a pass line.
 set -u
@@ -21,7 +25,7 @@ rigProject="mdv/mdci-packages-mdv/build.feature-camunda7"
 
 rigHere="$( cd "$( dirname "$0" )" && pwd -P )" || exit 1
 rigBuilder="${RIG_BUILDER:-${rigHere%/sh-test}/builders/image-prepare/3896-sync-built-exports.sh}"
-rigWork="$( mktemp -d "${TMPDIR:-/tmp}/sync-built-exports-check.XXXXXX" )" || exit 1
+rigWork="$( mktemp -d "$MMDAPP/.local/temp/sync-built-exports-check.XXXXXX" )" || exit 1
 trap 'rm -rf -- "$rigWork"' EXIT
 
 rigRefuse(){ echo "⛔ ERROR: $1 -- refusing to report a result" >&2 ; exit 1 ; }
@@ -156,6 +160,42 @@ rigCheck "the line yields three fields" \
 	"$( printf '%s\n' "$rigDecl" | sed 's|:| |g' | awk '{ print NF }' )" "3"
 rigCheck "the source field is the tag path" \
 	"$( printf '%s\n' "$rigDecl" | sed 's|:| |g' | awk '{ print $2 }' )" "camunda7-dist/7.24.0-fork.5"
+
+printf '\n== two folder rows at one target keep both their files ==\n'
+# Two rows of one declaration may share a target. A row copies its own artefact in
+# and never removes another row's, so the second row must not sweep the first away.
+rigFresh
+mkdir -p "$rigBuilt/$rigProject/camunda7-dist/7.24.0-fork.5" "$rigBuilt/$rigProject/camunda7-dist/7.24.0-fork.5-tools"
+printf 'first-row\n' > "$rigBuilt/$rigProject/camunda7-dist/7.24.0-fork.5/first.pkg"
+printf 'second-row\n' > "$rigBuilt/$rigProject/camunda7-dist/7.24.0-fork.5-tools/second.pkg"
+SyncBuiltExportsFromOutput "$rigProject" "camunda7-dist/7.24.0-fork.5" "camunda7/shared-tag" 2> "$rigWork/row8.err"
+rigRc=$?
+rigCheck "the first folder row returns 0" "$rigRc" "0"
+SyncBuiltExportsFromOutput "$rigProject" "camunda7-dist/7.24.0-fork.5-tools" "camunda7/shared-tag" 2> "$rigWork/row9.err"
+rigRc=$?
+rigCheck "the second folder row returns 0" "$rigRc" "0"
+rigCheck "the first row's file is still there" \
+	"$( [ -f "$rigExport/camunda7/shared-tag/first.pkg" ] && echo yes || echo no )" "yes"
+rigCheck "the second row's file landed" \
+	"$( [ -f "$rigExport/camunda7/shared-tag/second.pkg" ] && echo yes || echo no )" "yes"
+
+printf '\n== a target that leaves the export root is refused ==\n'
+# A target is a path under the export root. A `..` that climbs out of it is refused
+# before anything is written, and a plain target in the same run still lands.
+rigFresh
+rm -rf "$rigWork/outside"
+mkdir -p "$rigBuilt/$rigProject/camunda7-dist"
+printf 'outside-payload\n' > "$rigBuilt/$rigProject/camunda7-dist/x.pkg"
+SyncBuiltExportsFromOutput "$rigProject" "camunda7-dist/x.pkg" "../../../../outside/x.pkg" 2> "$rigWork/row10.err"
+rigRc=$?
+rigCheck "returns non-zero for a target that leaves the export root" "$rigRc" "1"
+rigCheck "nothing was written outside the export root" \
+	"$( [ -e "$rigWork/outside/x.pkg" ] && echo wrote || echo none )" "none"
+rigCheck "names the refusal" "$( grep -c 'leaves the export root' "$rigWork/row10.err" )" "1"
+rigCheck "does not claim it published" "$( grep -c 'published$' "$rigWork/row10.err" )" "0"
+SyncBuiltExportsFromOutput "$rigProject" "camunda7-dist/x.pkg" "camunda7/control-tag/x.pkg" 2> "$rigWork/row11.err"
+rigCheck "the control target still lands inside the export root" \
+	"$( [ -f "$rigExport/camunda7/control-tag/x.pkg" ] && echo yes || echo no )" "yes"
 
 printf '\nRESULT: %s passed, %s failed\n' "$rigPass" "$rigFail"
 [ "$rigFail" -eq 0 ] || exit 1

@@ -44,6 +44,13 @@ SyncBuiltExportsFromOutput(){
 	local BUILT_DIR="$MDSC_OUTPUT/$projectName"
 	local EXPORT_DST="$MMDAPP/.local/output-cache/export/$DST"
 
+	# A target is a path under the export root; a `..` segment or a leading `/` climbs out of it.
+	case "$DST" in
+		/*|..|../*|*/..|*/../*)
+			printf '⛔ ERROR: sync-built-export: %s %s leaves the export root, refused\n' "$projectName" "$DST" >&2
+			return 1 ;;
+	esac
+
 	# An absent artefact is one row's data condition, not a stage failure: its sibling 3895-sync-export.sh returns 0 here too.
 	if [ ! -e "$BUILT_DIR/$SRC" ] ; then
 		echo "⛔ ERROR: built export not found: $BUILT_DIR/$SRC" >&2
@@ -56,7 +63,8 @@ SyncBuiltExportsFromOutput(){
 
 	if [ -d "$BUILT_DIR/$SRC" ] ; then
 		mkdir -p "$EXPORT_DST"
-		rsyncOutput="$( rsync -ai --checksum --delete "$BUILT_DIR/$SRC"/ "$EXPORT_DST"/ 2>&1 )" || rsyncStatus=$?
+		# No --delete: another row may share this target and its files stay.
+		rsyncOutput="$( rsync -ai --checksum "$BUILT_DIR/$SRC"/ "$EXPORT_DST"/ 2>&1 )" || rsyncStatus=$?
 	else
 		mkdir -p "${EXPORT_DST%/*}"
 		rsyncOutput="$( rsync -ai --checksum "$BUILT_DIR/$SRC" "$EXPORT_DST" 2>&1 )" || rsyncStatus=$?
