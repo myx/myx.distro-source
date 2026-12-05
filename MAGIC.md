@@ -80,8 +80,12 @@ Each stage script reassigns them. The per-stage values are in [Formats](docs/for
 
 ## A credential-class provides value is redacted
 
-- `ParseSourceProjectInfToCached.fn.include` writes the per-project `project-provides.txt`, and every index copies it from there. So the redaction belongs at this writer, not at its copies.
-- A `Provides` row shaped `<directive>:context-variable:<name>:<operation>[:<arrayKey>]:<value>` is replaced by the same row ending `:REDACTED`, when `<name>` holds a credential word as a whole `_`-separated segment.
-- The credential words are PASSWORD, PASSWD, HTPASSWD, PASSPHRASE, SECRET, TOKEN, APIKEY, API_KEY, PRIVATE_KEY, ACCESS_KEY and CREDENTIAL, with an optional plural `S`.
-- `import` and `source` rows are untouched, because they carry a file reference and no literal.
-- The name, the operation and the array key survive. A deploy that needs one of these values takes it through `import`, and that work is its own item.
+Content moved to "A credential-class provides value reaches the index whole", below. The heading above keeps the older wording and is no longer the rule.
+
+## A credential-class provides value reaches the index whole
+
+- `ParseSourceProjectInfToCached.fn.include` writes the per-project `project-provides.txt`, and every index copies it from there, so a value written there reaches all of them.
+- A `Provides` row shaped `<directive>:context-variable:<name>:<operation>[:<arrayKey>]:<value>` is written as it stands, whatever the name holds. The value is what a build substitutes, so a value dropped there breaks the install that reads it.
+- An empty value stays empty, because empty means unset to its reader.
+- The credential words once matched here are PASSWORD, PASSWD, HTPASSWD, PASSPHRASE, SECRET, TOKEN, APIKEY, API_KEY, PRIVATE_KEY, ACCESS_KEY and CREDENTIAL, with an optional plural `S`. None of them changes how a row is written.
+- The `myx.distro-system` index writer repeats no rule of its own, so what this writer emits is what the index carries.
