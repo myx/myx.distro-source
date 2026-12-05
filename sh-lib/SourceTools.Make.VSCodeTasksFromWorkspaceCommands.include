@@ -33,8 +33,8 @@
 		}
 		return done
 	}
-	BEGIN { root = ENVIRON["tasksRoot"] }
-	/^#/ || NF < 3 { next }
+	BEGIN { root = ENVIRON["tasksRoot"] ; }
+	/^#/ || NF < 3 { next ; }
 	{
 		command = $3
 		for ( field = 4 ; field <= NF ; field++ ) {

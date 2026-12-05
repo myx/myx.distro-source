@@ -228,12 +228,12 @@ DistroSourceCheckSourcePath(){
 				[ full != "$MDSC_DETAIL" ] || echo ">> $MDSC_CMD check wildcard path: " $check "$MDSC_SOURCE/$checkProject/$sourcePath" >&2
 				if [ $check "$MDSC_SOURCE/$checkProject/$sourcePath" ] ; then
 					if [ "$sourceName" = "**" ] || grep -q -x "$declaredAt" <( 
-						DistroSystemContext --project-index-sequence "$checkProject"  awk '!x[$2]++ { print $2 }' 
+						DistroSystemContext --project-index-sequence "$checkProject"  awk '!x[$2]++ { print $2 ; }' 
 					) ; then
 						echo "$declaredAt" "$checkProject" "$sourcePath" "$@"
 					fi
 				fi
-			done < <( DistroSystemContext --project-index-sequence "$MDSC_PRJ_NAME" awk '!x[$2]++ { print $2 }' )
+			done < <( DistroSystemContext --project-index-sequence "$MDSC_PRJ_NAME" awk '!x[$2]++ { print $2 ; }' )
 		)"
 	
 		if [ -n "${commandOutput:0:1}" ] ; then

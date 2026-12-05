@@ -41,7 +41,7 @@ ListProjectProvides(){
 				if [ -z "$1" ] ; then
 					DistroSystemContext --project-index-provides "$projectName" \
 					awk -v filter="${filter%:}" '
-						BEGIN { pref = filter ":"; plen = length(pref) }
+						BEGIN { pref = filter ":"; plen = length(pref) ; }
 						substr($2, 1, plen) == pref && !seen[$0]++ { print $1 " " substr($2, plen + 1); }
 					'
 					return 0

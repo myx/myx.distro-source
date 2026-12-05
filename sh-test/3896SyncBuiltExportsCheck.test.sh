@@ -157,9 +157,9 @@ printf '\n== the live declaration line parses into three fields ==\n'
 # Put through the builder's own sed, as its dispatch tail does it.
 rigDecl="mdv/mdci-packages-mdv/build.feature-camunda7 camunda7-dist/7.24.0-fork.5:camunda7/7.24.0-fork.5"
 rigCheck "the line yields three fields" \
-	"$( printf '%s\n' "$rigDecl" | sed 's|:| |g' | awk '{ print NF }' )" "3"
+	"$( printf '%s\n' "$rigDecl" | sed 's|:| |g' | awk '{ print NF ; }' )" "3"
 rigCheck "the source field is the tag path" \
-	"$( printf '%s\n' "$rigDecl" | sed 's|:| |g' | awk '{ print $2 }' )" "camunda7-dist/7.24.0-fork.5"
+	"$( printf '%s\n' "$rigDecl" | sed 's|:| |g' | awk '{ print $2 ; }' )" "camunda7-dist/7.24.0-fork.5"
 
 printf '\n== two folder rows at one target keep both their files ==\n'
 # Two rows of one declaration may share a target. A row copies its own artefact in

@@ -53,6 +53,10 @@ DistroSourcePrepare(){
 			fi
 
 			local CACHE_DATE="$CACHE_ROOT/prepare-ingest.timestamp.txt"
+			# the build stamp is a copy of this marker, so a copied workspace that lost the marker gets it back from there
+			if [ ! -f "$CACHE_DATE" ] && [ -s "$CACHE_ROOT/prepare/build-time-stamp.txt" ] ; then
+				cp -f "$CACHE_ROOT/prepare/build-time-stamp.txt" "$CACHE_DATE"
+			fi
 
 			[ -f "$CACHE_DATE" ] || {
 				echo "$MDSC_CMD: ⛔ ERROR: source cache timestamp expected: $CACHE_DATE" >&2
@@ -82,6 +86,9 @@ DistroSourcePrepare(){
 			mkdir -p "$INDEX_ROOT"
 
 			local CACHE_DATE="$CACHE_ROOT/prepare-ingest.timestamp.txt"
+			if [ ! -f "$CACHE_DATE" ] && [ -s "$CACHE_ROOT/prepare/build-time-stamp.txt" ] ; then
+				cp -f "$CACHE_ROOT/prepare/build-time-stamp.txt" "$CACHE_DATE"
+			fi
 			[ -f "$CACHE_DATE" ] || {
 				echo "$MDSC_CMD: ⛔ ERROR: source cache timestamp expected: $CACHE_DATE" >&2
 				set +e ; return 1
@@ -168,6 +175,9 @@ DistroSourcePrepare(){
 
 			local CACHE_ROOT="$MMDAPP/.local/source-cache"
 			local CACHE_DATE="$CACHE_ROOT/prepare-ingest.timestamp.txt"
+			if [ ! -f "$CACHE_DATE" ] && [ -s "$CACHE_ROOT/prepare/build-time-stamp.txt" ] ; then
+				cp -f "$CACHE_ROOT/prepare/build-time-stamp.txt" "$CACHE_DATE"
+			fi
 
 			[ -f "$CACHE_DATE" ] || {
 				echo "$MDSC_CMD: ⛔ ERROR: source cache timestamp expected: $CACHE_DATE" >&2
@@ -197,7 +207,7 @@ DistroSourcePrepare(){
 					cat "$TGT_PREPARE/$projectName/project-requires.txt" >> "$ALL_REQUIRES.$TMP_SUFFIX"
 				done < <(
 					awk '
-						!seen[$0]++ { print }
+						!seen[$0]++ { print ; }
 					' /dev/stdin "$MMDAPP/.local/source-cache/all-projects.index.txt"
 				)
 
