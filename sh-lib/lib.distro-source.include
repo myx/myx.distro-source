@@ -52,7 +52,7 @@ DistroSourceProjectContextVariables(){
 	buildBuffer="`
 
 		DistroSystemContext --project-index-provides-merged "$MDSC_PRJ_NAME" \
-		awk -v filter="$filter" 'index($3,filter)==1 { out = $2 " " $3; if (!seen[out]++) print out }' \
+		awk -v filter="$filter" 'index($3,filter)==1 { out = $2 " " $3; if (!seen[out]++) print out  ;}' \
 		| sed 's/:/ /; s/:/ /; s/:/ /; s/:/ /' | cut -d" " -f1,4- \
 		| while read -r declaredAt variableName operationType variableValue ; do
 			[ full != "$MDSC_DETAIL" ] || echo "$MDSC_CMD: input: $variableName $operationType $variableValue" >&2
