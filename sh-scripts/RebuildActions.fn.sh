@@ -141,7 +141,7 @@ RebuildActions(){
 					chmod -h ug=rwx,o=r "$actionLocation"  &
 					continue
 				fi
-				local SRCCODE="`cat "$actionSourceFile"`"
+				local SRCCODE="$(< "$actionSourceFile")"
 				local WRKPATH
 				if [ "$MDSC_SOURCE" != "$MMDAPP/source" ] && [ -f "$MMDAPP/source/$projectName/$SRCCODE" ]; then
 					local SRCCODE="file://$MMDAPP/source/$projectName/$SRCCODE"

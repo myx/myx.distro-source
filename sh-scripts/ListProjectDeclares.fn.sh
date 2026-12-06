@@ -87,7 +87,7 @@ ListProjectDeclares(){
 	done
 
 	if [ ! -f "$MDSC_SOURCE/$projectName/project.inf" ]; then
-		echo "$MDSC_CMD: ⛔ ERROR: $projectName: project.inf file is required (at: $indexFile)" >&2
+		echo "$MDSC_CMD: ⛔ ERROR: $projectName: project.inf file is required (at: $MDSC_SOURCE/$projectName/project.inf)" >&2
 		set +e ; return 1
 	fi
 

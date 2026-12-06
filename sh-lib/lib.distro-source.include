@@ -97,11 +97,6 @@ DistroSourceProjectContextVariables(){
 					printf	'[ -z "$VAR_%s" ] || VAR_%s="$( echo "$VAR_%s" | grep -x -v %q ; echo %q )"\n'\
 						"$variableName" \
 						"$variableName" "$variableName" "$variableValue" "$variableValue"
-					continue
-					
-					printf	'[ -z "$VAR_%s" ] || VAR_%s="$( printf '%s\n%s' "$VAR_%s" %q )"\n'\
-						"$variableName" \
-						'%s' '%s' "$variableName" "$variableName" "$variableValue"
 				;;
 				
 				# if variable is defined - removes given value from array. Un-defines variable if no value given.
@@ -125,7 +120,7 @@ DistroSourceProjectContextVariables(){
 
 				# define from project relative file
 				import|source)
-					local variableValue=$( echo "$variableValue" | tr ':' ' ' \
+					local variableValue=$( tr ':' ' ' <<< "$variableValue" \
 					| while read -r sourceName sourcePath ; do
 						[ -z "$MDSC_DETAIL" ] || echo "$MDSC_CMD: import: check: $declaredAt $sourceName $sourcePath" >&2
 						DistroSourceCheckSourcePath --file "$declaredAt" "$sourceName" "$sourcePath" \
@@ -164,7 +159,7 @@ DistroSourceProjectContextVariables(){
 	fi
 	
 	variableNames="$( 
-		echo "$buildBuffer" | grep -e '^## ## ' | sed -e 's|^## ## ||g' | sort -u 
+		awk '/^## ## / { sub(/^## ## /, "") ; print ; }' <<< "$buildBuffer" | sort -u 
 	)"
 	
 	buildBuffer="`
@@ -286,7 +281,7 @@ DistroSourceEmbedScript(){ # "1-scriptFileName" "2-changeDir"
 		set +e ; return 1
 	fi
 	if [ ! -f "$1" ] ; then
-		echo "$MDSC_CMD: ⛔ ERROR: script file is does not exist: ${scriptFileName#$MMDAPP}" >&2
+		echo "$MDSC_CMD: ⛔ ERROR: script file is does not exist: ${1#$MMDAPP}" >&2
 		set +e ; return 1
 	fi
 	if [ -z "$2" ] ; then

@@ -30,10 +30,9 @@ while IFS= read -r line || [ -n "${line:0:1}" ] || [ -n "${cont:0:1}" ]; do
 		*) [ -z "${cont}" ] || { line="${cont}${line}"; cont=""; } ;; # flush
 	esac
 
-	key="$(
-		printf '%s' "${line%%[:=]*}" \
-		| sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
-	)"
+	key=${line%%[:=]*}
+	key=${key#"${key%%[![:space:]]*}"}
+	key=${key%"${key##*[![:space:]]}"}
 
 	case "$key" in
 	Name|Requires|Provides|Declares|Keywords)

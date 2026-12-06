@@ -70,21 +70,20 @@ CleanSourceFileJunk(){
 				args="$args -e '^${name}\$'"
 			done
 
-			# build deletion flags in one shot
-			for name in $attrs; do
-				delflags="$delflags -d $name"
-			done
-
 			find . ! -path '*/.git/*' -print0 \
 			| while IFS= read -r -d '' f; do
  				attrs=$(xattr "$f" 2>/dev/null | grep "$args") || continue
 				[ -z "$attrs" ] && continue
+				delflags=""
+				for name in $attrs; do
+					delflags="$delflags -d $name"
+				done
 
 				printf "CleanSourceFileJunk: 🧼 Removing [%s] from %s\n" "$attrs" "$f" >&2
 				if xattr $delflags -- "$f" ; then
 					cleanup_count=$((cleanup_count+1))
 				else
-					printf "CleanSourceFileJunk: ⚠️ Failed to remove [%s] from %s (exit %d)\n" "$attrs" "$file" "$?" >&2
+					printf "CleanSourceFileJunk: ⚠️ Failed to remove [%s] from %s (exit %d)\n" "$attrs" "$f" "$?" >&2
 				fi
 			done
 
@@ -97,22 +96,20 @@ CleanSourceFileJunk(){
 			for name in $JUNK_NAMES; do
 				args="$args -n user.$name"
 			done
-			# build deletion flags in one shot
-			delflags=""
-			for name in $attrs; do
-				delflags="$delflags -x $name"
-			done
-
 			find . ! -path '*/.git/*' -print0 \
 			| while IFS= read -r -d '' f; do
 				attrs=$(getfattr $args --only-names "$f" 2>/dev/null) || continue
 				[ -z "$attrs" ] && continue
+				delflags=""
+				for name in $attrs; do
+					delflags="$delflags -x $name"
+				done
 
 				printf "CleanSourceFileJunk: 🧼 Removing [%s] from %s\n" "$attrs" "$f"
 				if setfattr $delflags "$f" ; then
 					cleanup_count=$((cleanup_count+1))
 				else
-					printf "CleanSourceFileJunk: ⚠️ Failed to remove [%s] from %s (exit %d)\n" "$attrs" "$file" "$?" >&2
+					printf "CleanSourceFileJunk: ⚠️ Failed to remove [%s] from %s (exit %d)\n" "$attrs" "$f" "$?" >&2
 				fi
 			done
 
