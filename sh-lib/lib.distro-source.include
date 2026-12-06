@@ -222,7 +222,7 @@ DistroSourceCheckSourcePath(){
 
 	local checkProject commandOutput
 
-	if [ "$sourceName" = "*" -o "$sourceName" = "**" ] ; then
+	if [ "$sourceName" = "*" ] || [ "$sourceName" = "**" ] ; then
 		commandOutput="$(
 			while read -r checkProject ; do
 				[ full != "$MDSC_DETAIL" ] || echo ">> $MDSC_CMD check wildcard path: " $check "$MDSC_SOURCE/$checkProject/$sourcePath" >&2

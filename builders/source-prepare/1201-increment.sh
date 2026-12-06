@@ -21,7 +21,7 @@ Distro ListDistroProvides --select-changed --filter-and-cut "source-prepare:incr
 
 	CHECK_FILE="$PROJECT_DIR/build.number"
 	if [ -f "$CHECK_FILE" ] ; then
-		CHECK_VALUE="$( cat "$CHECK_FILE" )"
+		CHECK_VALUE="$(< "$CHECK_FILE" )"
 		case "$CHECK_VALUE" in
 			"" | *[!0-9]* )
 				echo "⛔ ERROR: build.number: $projectName: not an integer: '$CHECK_VALUE'" >&2

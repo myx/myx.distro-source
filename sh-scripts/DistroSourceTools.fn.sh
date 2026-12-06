@@ -7,7 +7,7 @@
 
 if [ -z "$MMDAPP" ] ; then
 	set -e
-	export MMDAPP="$( cd $(dirname "$0")/../../../.. ; pwd )"
+	export MMDAPP="$( cd "$( dirname "$0" )/../../../.." && pwd )"
 	echo "$0: Working in: $MMDAPP" >&2
 	[ -d "$MMDAPP/.local" ] || ( echo "⛔ ERROR: expecting '.local' directory." >&2 && exit 1 )
 fi
@@ -87,7 +87,7 @@ DistroSourceTools(){
 
 				shift 3
 
-				if [ "$1" == "--batch" ] ; then
+				if [ "$1" = "--batch" ] ; then
 					shift
 					local partOfBatch="false"
 				fi
@@ -139,7 +139,7 @@ DistroSourceTools(){
 
 				shift 2
 
-				if [ "$1" == "--batch" ] ; then
+				if [ "$1" = "--batch" ] ; then
 					shift
 					local partOfBatch="false"
 				fi

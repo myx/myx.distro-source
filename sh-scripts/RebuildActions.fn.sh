@@ -2,7 +2,7 @@
 
 if [ -z "$MMDAPP" ] ; then
 	set -e
-	export MMDAPP="$( cd $(dirname "$0")/../../../.. ; pwd )"
+	export MMDAPP="$( cd "$( dirname "$0" )/../../../.." && pwd )"
 	echo "$0: Working in: $MMDAPP" >&2
 	[ -d "$MMDAPP/.local" ] || ( echo "⛔ ERROR: expecting '.local' directory." >&2 && exit 1 )
 fi
@@ -28,17 +28,17 @@ RebuildActions(){
 	echo "RebuildActions: Using temporary actions directory: $TMP_DIR"
 
 
-	if [ "$1" == "--test1" ]; then
+	if [ "$1" = "--test1" ]; then
 		cd "$MDSC_SOURCE"
 		find $( DistroSystemContext --index-projects cat | tr '\n' ' ' ) -type d -name "actions" -prune
 		exit 0
 	fi
-	if [ "$1" == "--test2" ]; then
+	if [ "$1" = "--test2" ]; then
 		cd "$MDSC_SOURCE"
 		find . -type d -name "actions" -exec sh -c 'test -f "$0/../project.inf" && echo "$0"' {} \; -prune
 		exit 0
 	fi
-	if [ "$1" == "--test3" ]; then
+	if [ "$1" = "--test3" ]; then
 		Distro ListDistroProjects --select-projects-with-path "-d" "actions"
 		exit 0
 	fi
