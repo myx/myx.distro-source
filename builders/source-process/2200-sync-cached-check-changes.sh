@@ -3,9 +3,7 @@ mkdir -p "$MDSC_OUTPUT/distro"
 
 (
 	Distro DistroSourceCommand \
-		-v$( 
-			[ -z "$MDSC_DETAIL" ] || printf 'v' 
-		) \
+		-v${MDSC_DETAIL:+v} \
 		--import-from-source --select-all-from-source \
 		--print ''  -v \
 		--print-provides \

@@ -120,7 +120,7 @@ DistroSourceProjectContextVariables(){
 
 				# define from project relative file
 				import|source)
-					local variableValue=$( tr ':' ' ' <<< "$variableValue" \
+					local variableValue=$( echo "$variableValue" | tr ':' ' ' \
 					| while read -r sourceName sourcePath ; do
 						[ -z "$MDSC_DETAIL" ] || echo "$MDSC_CMD: import: check: $declaredAt $sourceName $sourcePath" >&2
 						DistroSourceCheckSourcePath --file "$declaredAt" "$sourceName" "$sourcePath" \
@@ -159,7 +159,7 @@ DistroSourceProjectContextVariables(){
 	fi
 	
 	variableNames="$( 
-		awk '/^## ## / { sub(/^## ## /, "") ; print ; }' <<< "$buildBuffer" | sort -u 
+		echo "$buildBuffer" | awk '/^## ## / { sub(/^## ## /, "") ; print ; }' | sort -u 
 	)"
 	
 	buildBuffer="`

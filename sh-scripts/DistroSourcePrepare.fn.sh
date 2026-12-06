@@ -125,9 +125,7 @@ DistroSourcePrepare(){
 				local buildDate="$MDSC_CACHED/build-time-stamp.txt"
 
 				Distro DistroSourceCommand \
-					-v$( 
-						[ -z "$MDSC_DETAIL" ] || printf 'v' 
-					) \
+					-v${MDSC_DETAIL:+v} \
 					--no-fail \
 					--import-from-source --select-all-from-source \
 					--prepare-source-to-cached-index \

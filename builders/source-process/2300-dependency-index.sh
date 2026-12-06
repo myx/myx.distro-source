@@ -55,9 +55,7 @@ PrepareBuildDependencyIndex(){
 	
 	(
 		DistroSourceCommand \
-			-v$( 
-				[ -z "$MDSC_DETAIL" ] || printf 'v' 
-			) \
+			-v${MDSC_DETAIL:+v} \
 			--import-from-source --select-all-from-source \
 			--print ''  -v \
 			--build-all \
