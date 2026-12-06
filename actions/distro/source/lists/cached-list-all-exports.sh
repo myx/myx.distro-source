@@ -8,7 +8,7 @@ Require ListProjectProvides
 projectName=
 ListDistroProjects --all-projects \
 | while read -r projectName; do
-	for ITEM in $( ListProjectProvides "$projectName" --print-no-project --filter-and-cut deploy-export ) ; do
-		echo "$projectName: $( printf '%s' "$ITEM" | tr '\\' ' ' | sed "s|:| |g" )"
+	for exportItem in $( ListProjectProvides "$projectName" --print-no-project --filter-and-cut deploy-export ) ; do
+		echo "$projectName: $( printf '%s' "$exportItem" | tr '\\' ' ' | sed "s|:| |g" )"
 	done
 done

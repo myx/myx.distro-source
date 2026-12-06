@@ -5,14 +5,14 @@ local WS_NAME="${MMDAPP##*/}.code-workspace"
 local WS_FILE="$MMDAPP/$WS_NAME"
 
 local REPOS="$( 
-	local ITEM
+	local distroItem
 	echo 'DistroSourceTools.fn.sh --list-namespace-roots' \
 	| "$MMDAPP/DistroSourceConsole.sh" --non-interactive \
-	| while read -r ITEM ; do
+	| while read -r distroItem ; do
 		printf \
 			'{ "path" : "%s", "name" : "%s" },\n' \
-			"$MMDAPP/source/$ITEM/" \
-			"📁 Repository Root: $ITEM"
+			"$MMDAPP/source/$distroItem/" \
+			"📁 Repository Root: $distroItem"
 	done
 )"
 
