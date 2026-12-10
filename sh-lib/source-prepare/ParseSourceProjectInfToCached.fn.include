@@ -61,7 +61,7 @@ while IFS= read -r line || [ -n "${line:0:1}" ] || [ -n "${cont:0:1}" ]; do
 			for item in $value ; do
 				echo "$3" "$item"
 			done
-		} | LC_ALL=C awk '!seen[$0]++' > "$idx"
+		} | awk '!seen[$0]++' > "$idx"
 	;;
 	esac
 
