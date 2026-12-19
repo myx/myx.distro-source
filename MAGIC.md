@@ -89,3 +89,28 @@ Content moved to "A credential-class provides value reaches the index whole", be
 - An empty value stays empty, because empty means unset to its reader.
 - The credential words once matched here are PASSWORD, PASSWD, HTPASSWD, PASSPHRASE, SECRET, TOKEN, APIKEY, API_KEY, PRIVATE_KEY, ACCESS_KEY and CREDENTIAL, with an optional plural `S`. None of them changes how a row is written.
 - The `myx.distro-system` index writer repeats no rule of its own, so what this writer emits is what the index carries.
+
+## MDCI change hooks: the direction
+
+Audience: whoever designs MDCI's change hooks.
+
+**Wanted**
+
+- MDCI gets its own change hook, designed afresh.
+- Any change in source counts, however it arrives. Nothing depends on there being a commit.
+- A web hook is one way changes arrive and one trigger. It pulls (hopefully without conflict), then starts the build ingest.
+- Ingest looks for what has to be done and records the changes, whether it runs in full or on the changes only.
+- The chain is: source changed, then ingested, then the `Build*.fn.sh` tools run for what is affected. A binary or any other output is rebuilt only when its relevant source actually changed.
+- The recorded changes are then processed through a queue, with stats on it. Whether projects run in a sequence is open.
+- A hook runs for each changed project whose declared globs match the changed files.
+
+**Already there, to build on**
+
+- Change detection here: `DistroSourcePrepare.fn.sh --scan-source-changes` and `--ingest-distro-index-from-source`, `ListChangedSourceProjects.fn.sh`, and the changed-project index files the ingest writes.
+- Hook declarations in `project.inf`: an `mdci-common-hook:` line names a selector, a watched path, and the package and script to run.
+- Executor choice: an `…-executor-host:<host>:` line says which host runs a project's hooks.
+- A hook runner that works this way exists elsewhere: it takes a forge webhook, pulls the changed projects and what they require, ingests, matches the changed paths against the declared hooks, and runs the scripts.
+
+**Not done**
+
+- No `myx.distro-*` tool runs a hook. `ListDistroDeclares.fn.sh` only lists the declarations.
