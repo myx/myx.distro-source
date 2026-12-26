@@ -348,6 +348,31 @@ def the_record_tells_what_was_asked():
 
 
 @check_case
+def a_page_holds_the_newest_and_what_is_open():
+    call_runner("--line-set", "held", "queue")
+    call_runner("--line-set", "paged", "queue")
+    heldTask = put_task("held", write_script("held", "exec sleep 60"))
+    wait_state(heldTask, "running")
+    ## The names go by the second, so the held one is older than the rest.
+    time.sleep(1.1)
+    for taskNumber in range(4):
+        wait_state(put_task("paged", write_script("quiet", "")), "done")
+    allNames = [taskRow["id"] for taskRow in json.loads(call_runner("--task-list"))]
+    openNames = {taskName for lineRow in json.loads(call_runner("--line-list")) for taskName in lineRow["running"] + lineRow["waiting"]}
+    assert heldTask in openNames and heldTask not in allNames[-4:]
+    firstPage = json.loads(call_runner("--task-page", "2"))
+    assert [taskRow["id"] for taskRow in firstPage["tasks"]] == sorted(openNames.union(allNames[-2:])) and firstPage["next"] == allNames[-2], firstPage
+    olderPage = json.loads(call_runner("--task-page", "2", firstPage["next"]))
+    assert [taskRow["id"] for taskRow in olderPage["tasks"]] == allNames[-4:-2] and olderPage["next"] == allNames[-4], olderPage
+    call_runner("--task-stop", heldTask)
+    wait_state(heldTask, "stopped")
+    namedPage = json.loads(call_runner("--task-page", "1", "", heldTask, "action-absent", "../tasks/" + heldTask))
+    assert [taskRow["state"] for taskRow in namedPage["tasks"] if taskRow["id"] == heldTask] == ["stopped"], namedPage
+    assert "action-absent" not in [taskRow["id"] for taskRow in namedPage["tasks"]]
+    assert json.loads(call_runner("--task-page", "100000"))["next"] is None
+
+
+@check_case
 def slow_input_does_not_hold_the_line():
     call_runner("--line-set", "slow", "parallel")
     slowCall = subprocess.Popen([sys.executable, "-B", runnerProgram, "--task-put", "slow", "--", write_script("quiet", "")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=callEnvironment)
@@ -573,7 +598,7 @@ def wrong_words_are_refused():
     for refusedWords in (("--line-set", "../up", "queue"), ("--line-set", ".hidden", "queue"), ("--line-set", "strict", "sideways"), ("--line-set", "strict", "queue", "-1"), ("--line-set", "strict", "one-at-time", "2"),
         ("--task-put", "absent", "--", quietScript), ("--task-put", "strict", "--fact", "state=done", "--", quietScript), ("--task-put", "strict", "--"), ("--task-put", "strict", "quiet"),
         ("--task-read", "../../lines"), ("--task-read", "action-absent"), ("--task-output", "action-absent", "0"),
-        ("--task-stop", "action-absent"), ("--tasks-remove", "soon"), ("--tasks-remove", "0")):
+        ("--task-stop", "action-absent"), ("--tasks-remove", "soon"), ("--tasks-remove", "0"), ("--task-page", "0"), ("--task-page", "all")):
         assert call_runner(*refusedWords, isRefused=True), refusedWords
     assert read_line("strict")["way"] == "queue"
 

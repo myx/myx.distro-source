@@ -351,15 +351,32 @@ def put_task(lineName, *putWords):
     print(taskName)
 
 
-def list_tasks():
+def read_tasks(taskNames):
     taskRows = []
-    for taskName in sorted(os.listdir("tasks")):
+    for taskName in sorted(taskNames):
         try:
             taskRows.append(read_task("tasks/" + taskName))
         except FileNotFoundError:
             ## removed while the list was read
             pass
-    print(json.dumps(taskRows, ensure_ascii=False))
+    return taskRows
+
+
+def list_tasks():
+    print(json.dumps(read_tasks(os.listdir("tasks")), ensure_ascii=False))
+
+
+def page_tasks(countText, olderThan="", *namedTasks):
+    if not re.fullmatch("[1-9][0-9]{0,5}", countText):
+        raise RunnerRefusal("the size of a page is a number, 1 or more: %s" % countText)
+    allNames = sorted(os.listdir("tasks"))
+    pageNames = [taskName for taskName in allNames if not olderThan or taskName < olderThan]
+    nextTask = pageNames[-int(countText)] if len(pageNames) > int(countText) else None
+    wantedNames = set(namedTasks)
+    if not olderThan:
+        for lineName in line_names():
+            wantedNames.update(entryName.partition(".")[2] for entryName in os.listdir("lines/%s/entries" % lineName))
+    print(json.dumps({"tasks": read_tasks(wantedNames.intersection(allNames).union(pageNames[-int(countText):])), "next": nextTask}, ensure_ascii=False))
 
 
 def show_task(taskName):
@@ -443,7 +460,7 @@ def remove_tasks(hoursText):
 
 RUNNER_OPERATIONS = {
     "--line-set": (set_line, 2, 3), "--line-list": (list_lines, 0, 0), "--lines-settle": (settle_lines, 0, 0),
-    "--task-put": (put_task, 2, None), "--task-list": (list_tasks, 0, 0), "--task-read": (show_task, 1, 1), "--task-output": (show_output, 2, 2),
+    "--task-put": (put_task, 2, None), "--task-list": (list_tasks, 0, 0), "--task-page": (page_tasks, 1, None), "--task-read": (show_task, 1, 1), "--task-output": (show_output, 2, 2),
     "--task-stop": (stop_task, 1, 2), "--tasks-remove": (remove_tasks, 1, 1),
     "--keep": (keep_task, 2, 2),
 }

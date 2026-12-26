@@ -3,6 +3,7 @@ echo "📘 syntax: DistroSourceRunner.fn.sh --line-list" >&2
 echo "📘 syntax: DistroSourceRunner.fn.sh --lines-settle" >&2
 echo "📘 syntax: DistroSourceRunner.fn.sh --task-put <line> [--fact <name>=<value>]... -- <script> [<word>...]" >&2
 echo "📘 syntax: DistroSourceRunner.fn.sh --task-list" >&2
+echo "📘 syntax: DistroSourceRunner.fn.sh --task-page <count> [<older-than> [<task>...]]" >&2
 echo "📘 syntax: DistroSourceRunner.fn.sh --task-read <task>" >&2
 echo "📘 syntax: DistroSourceRunner.fn.sh --task-output <task> <position>" >&2
 echo "📘 syntax: DistroSourceRunner.fn.sh --task-stop <task> [<reason>]" >&2

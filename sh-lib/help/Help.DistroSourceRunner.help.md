@@ -3,6 +3,7 @@
 📘 syntax: DistroSourceRunner.fn.sh --lines-settle
 📘 syntax: DistroSourceRunner.fn.sh --task-put <line> [--fact <name>=<value>]... -- <script> [<word>...]
 📘 syntax: DistroSourceRunner.fn.sh --task-list
+📘 syntax: DistroSourceRunner.fn.sh --task-page <count> [<older-than> [<task>...]]
 📘 syntax: DistroSourceRunner.fn.sh --task-read <task>
 📘 syntax: DistroSourceRunner.fn.sh --task-output <task> <position>
 📘 syntax: DistroSourceRunner.fn.sh --task-stop <task> [<reason>]
@@ -44,6 +45,12 @@
 
 		--task-list
 			Prints the records of all tasks as JSON.
+
+		--task-page <count> [<older-than> [<task>...]]
+			Prints as JSON the records of the newest tasks, that many, and of every task
+			that waits or runs. With a task as <older-than>, those before it instead, and
+			"" is none. The tasks named after it are added where they still exist. The
+			answer has "next": the <older-than> of the page that follows, or null.
 
 		--task-read <task>
 			Prints one record. The state is waiting, running, done, failed, stopped or
