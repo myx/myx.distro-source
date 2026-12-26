@@ -14,8 +14,6 @@ SyncExportsFromOutput(){
 		echo "⛔ ERROR: SyncExportsFromOutput: 'DST' argument is required!" >&2 ; return 1
 	fi
 	
-	Distro DistroBuildProblems --clear image 3895-sync-export "$projectName" "$SRC"
-
 	local SOURCE_DIR="$MDSC_SOURCE/$projectName"
 	local CACHED_DIR="$MDSC_CACHED/$projectName"
 
@@ -51,6 +49,8 @@ SyncExportsFromOutput(){
 	echo "⛔ ERROR: export file not found: $SRC" 
 	Distro DistroBuildProblems --add image 3895-sync-export "$projectName" "$SRC" "export file not found"
 }
+
+Distro DistroBuildProblems --clear image 3895-sync-export "$( Distro ListDistroProjects --select-changed )"
 
 Distro ListDistroProvides --select-changed --filter-and-cut "deploy-export" \
 | sed "s|:| |g" \

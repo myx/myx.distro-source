@@ -51,8 +51,6 @@ SyncBuiltExportsFromOutput(){
 			return 1 ;;
 	esac
 
-	Distro DistroBuildProblems --clear image 3896-sync-built-exports "$projectName" "$SRC"
-
 	# An absent artefact is one row's data condition, not a stage failure: its sibling 3895-sync-export.sh returns 0 here too.
 	if [ ! -e "$BUILT_DIR/$SRC" ] ; then
 		echo "⛔ ERROR: built export not found: $BUILT_DIR/$SRC" >&2
@@ -93,6 +91,7 @@ SyncBuiltExportsFromOutput(){
 }
 
 Require ListDistroProvides
+Distro DistroBuildProblems --clear image 3896-sync-built-exports "$( Distro ListDistroProjects --select-changed )"
 Distro ListDistroProvides --select-changed --filter-and-cut "deploy-export-built" \
 | sed "s|:| |g" \
 | while read -r projectName sourceName targetName ; do
