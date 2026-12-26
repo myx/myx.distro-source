@@ -2,8 +2,8 @@
 ## Behavioural check on the commands index builder's reading of a `custom-commands-path:` declares row.
 ## It runs the real builder, with a rig `Distro` printing one row:
 ##   - a plain row names its project and its command in the index;
-##   - a row holding a space cannot be read apart, so the builder refuses it loudly and leaves the
-##     previous index and no temp file behind.
+##   - a row holding a space cannot be read apart, so the builder names it loudly, lists it as a build
+##     problem, skips it and indexes the other rows.
 set -u
 : "${MMDAPP:?⛔ ERROR: MMDAPP is not set}"
 rigHere="$( cd "$( dirname "$0" )" && pwd -P )" || exit 1
@@ -31,9 +31,9 @@ rigPlainDir="$rigWs/source/rig/plain/sh-scripts"
 
 ## Run the builder with one row from a Distro stand-in; its rc is the builder's, stderr in $rigWork/err.
 rigRun(){ ## row
-	rm -f "$rigWork/err" "$rigWork/out"
-	RIG_ROW_VALUE="$1" MMDAPP="$rigWs" bash -c '
-		Distro(){ printf "%s\n" "$RIG_ROW_VALUE" ; }
+	rm -f "$rigWork/err" "$rigWork/out" "$rigWork/problems"
+	RIG_PROBLEMS="$rigWork/problems" RIG_ROW_VALUE="$1" MMDAPP="$rigWs" bash -c '
+		Distro(){ case "$1 $2" in "DistroBuildProblems --add") echo "$5 $6" | tee -a "$RIG_PROBLEMS" ;; DistroBuildProblems*) ;; *) printf "%s\n" "$RIG_ROW_VALUE" ;; esac ; }
 		. "$1"
 	' rig "$rigBuilder" > "$rigWork/out" 2> "$rigWork/err"
 }
@@ -47,12 +47,13 @@ rigAssert "the plain row finishes rc 0"                         "$?" "0"
 rigAssert "the index names the plain row's command"            "$( rigIndex )" "rig/plain Hello $rigPlainDir"
 rigAssert "the plain row leaves no temp file"                  "$( rigTmpLeft )" "0"
 
-echo "-- 2. a row holding a space is refused loudly --"
+echo "-- 2. a row holding a space is listed and skipped --"
 printf 'ODD PREVIOUS INDEX\n' > "$rigWs/.local/distro-commands.txt"
-rigRun 'my myproj /commands dir'
-rigAssert "the spaced row is refused, rc 1"                    "$?" "1"
-rigAssert "and the refusal names the space"                    "$( grep -c 'holds a space' "$rigWork/err" || : )" "1"
-rigAssert "and leaves the previous index unchanged"            "$( rigIndex )" "ODD PREVIOUS INDEX"
+rigRun $'my myproj /commands dir\nrig/plain sh-scripts'
+rigAssert "the build goes on, rc 0"                            "$?" "0"
+rigAssert "and the message names the space"                    "$( grep -c 'holds a space' "$rigWork/err" || : )" "1"
+rigAssert "and lists the row's project as a problem"           "$( cat "$rigWork/problems" 2> /dev/null )" "my myproj"
+rigAssert "and indexes the other rows, and nothing else"       "$( rigIndex )" "rig/plain Hello $rigPlainDir"
 rigAssert "and leaves no temp file behind"                     "$( rigTmpLeft )" "0"
 
 if [ "$rigFailCount" -ne 0 ] ; then

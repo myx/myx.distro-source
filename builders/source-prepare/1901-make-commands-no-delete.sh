@@ -11,13 +11,16 @@ INDEX_COMMANDS="$MMDAPP/.local/distro-commands.txt"
 
 mkdir -p "${INDEX_COMMANDS%/*}"
 
+Distro DistroBuildProblems --clear cached 1901-make-commands-no-delete
+
 Distro ListDistroDeclares --all-filter-and-cut custom-commands-path \
 | while read -r projectName commandsPath extra ; do
 	## A row that holds a space cannot be read apart: the row has one space between its project and its path,
 	## so a third field is refused loudly instead of running the script against half a name.
 	if [ -n "${extra:-}" ] ; then
 		echo "⛔ ERROR: 1901-make-commands-no-delete: a custom-commands-path row holds a space, so its project and path cannot be read apart: $projectName $commandsPath $extra" >&2
-		exit 1
+		Distro DistroBuildProblems --add cached 1901-make-commands-no-delete "$projectName" "$commandsPath" "custom-commands-path row holds a space" >&2
+		continue
 	fi
 	scriptsDir="$MMDAPP/source/$projectName/${commandsPath#/}"
 	[ -d "$scriptsDir" ] || continue

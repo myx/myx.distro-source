@@ -34,7 +34,8 @@ SyncExportsFromCached(){
 		printf 'sync-export: %s %s (source) \n \t \t <= %s\n' "$projectName" "$SRC" "$DST" >&2
 		mkdir -p "${EXPORT_DST%/*}"
 		rsync -ai --delete "$SOURCE_DIR/$SRC" "$EXPORT_DST" 2>&1 \
-		| (grep -v --line-buffered -E '>f\.\.t\.+ ' >&2 || :)
+		| (grep -v --line-buffered -E '>f\.\.t\.+ ' >&2 || :) \
+		|| Distro DistroBuildProblems --add output 2801-copy-exports "$projectName" "$SRC" "export not copied"
 		return 0
 	fi
 
@@ -42,15 +43,19 @@ SyncExportsFromCached(){
 		printf 'sync-export: %s %s (cached) \n \t \t <= %s\n' "$projectName" "$SRC" "$DST" >&2
 		mkdir -p "${EXPORT_DST%/*}"
 		rsync -ai --delete "$CACHED_DIR/$SRC" "$EXPORT_DST" 2>&1 \
-		| (grep -v --line-buffered -E '>f\.\.t\.+ ' >&2 || :)
+		| (grep -v --line-buffered -E '>f\.\.t\.+ ' >&2 || :) \
+		|| Distro DistroBuildProblems --add output 2801-copy-exports "$projectName" "$SRC" "export not copied"
 		return 0
 	fi
 
 	echo "⛔ ERROR: export file not found: $SRC" 
+	Distro DistroBuildProblems --add output 2801-copy-exports "$projectName" "$SRC" "export file not found"
 }
 
 type Prefix >/dev/null 2>&1 || . "$( myx.common which lib/prefix )"
 type Parallel >/dev/null 2>&1 || . "$( myx.common which lib/parallel )"
+
+Distro DistroBuildProblems --clear output 2801-copy-exports "$( Distro ListDistroProjects --select-changed )"
 
 Distro ListDistroProvides --select-changed --filter-and-cut "deploy-export" \
 | sed "s|:| |g" \

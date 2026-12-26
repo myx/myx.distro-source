@@ -2,6 +2,8 @@
 
 [ full != "$MDSC_DETAIL" ] || set -x
 
+Distro DistroBuildProblems --clear cached 1201-increment "$( Distro ListDistroProjects --select-changed )"
+
 Distro ListDistroProvides --select-changed --filter-and-cut "source-prepare:increment" \
 | { grep -e " build.number$" || [ $? -eq 1 ] ; } \
 | cut -d" " -f1 \
@@ -25,7 +27,8 @@ Distro ListDistroProvides --select-changed --filter-and-cut "source-prepare:incr
 		case "$CHECK_VALUE" in
 			"" | *[!0-9]* )
 				echo "⛔ ERROR: build.number: $projectName: not an integer: '$CHECK_VALUE'" >&2
-				exit 1
+				Distro DistroBuildProblems --add cached 1201-increment "$projectName" build.number "not an integer"
+				continue
 			;;
 		esac
 		while : ; do case "$CHECK_VALUE" in
@@ -43,6 +46,6 @@ Distro ListDistroProvides --select-changed --filter-and-cut "source-prepare:incr
 	printf '%s\n' "$BUILD_VALUE" > "$WRITE_FILE" && mv -f "$WRITE_FILE" "$CHECK_FILE" || {
 		rm -f "$WRITE_FILE"
 		echo "⛔ ERROR: build.number: $projectName: could not write: $CHECK_FILE" >&2
-		exit 1
+		Distro DistroBuildProblems --add cached 1201-increment "$projectName" build.number "could not write"
 	}
 done
