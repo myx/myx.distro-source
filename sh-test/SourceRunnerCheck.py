@@ -69,8 +69,7 @@ def open_gate(gateName):
     open(os.path.join(workFolder, gateName), "w").close()
 
 
-## says its name and process, waits for the gate named after it, and says that it ended; it goes with the scratch folder
-gatedScript = write_script("gated", 'echo "$$" > "%s/$1.pid"\necho "begin $1" >> "%s/$2"\nuntil [ -f "%s/$1.gate" ] ; do [ -d "%s" ] || exit 9 ; sleep 0.05 ; done\necho "end $1" >> "%s/$2"\n' % ((workFolder,) * 5))
+gatedScript = os.path.splitext(os.path.abspath(__file__))[0] + ".gated.sh"
 
 
 @check_case
@@ -82,7 +81,7 @@ def parallel_runs_all_at_once():
     lineRow = read_line("wide")
     assert (lineRow["way"], lineRow["limit"], sorted(lineRow["running"]), lineRow["waiting"]) == ("parallel", 2, sorted(taskNames), []), lineRow
     assert "full" in put_task("wide", gatedScript, "w3", "wide.log", isRefused=True)
-    assert len(os.listdir(storeFolder + "/tasks")) == 2, "a refused task left something behind"
+    assert (len(os.listdir(storeFolder + "/tasks")), os.listdir(storeFolder + "/new")) == (2, []), "a refused task left something behind"
     open_gate("w1.gate"), open_gate("w2.gate")
     for taskName in taskNames:
         assert wait_state(taskName, "done")["status"] == 0
@@ -119,6 +118,18 @@ def queue_keeps_the_order():
 
 
 @check_case
+def a_long_queue_is_settled_by_its_first_task():
+    call_runner("--line-set", "long", "queue")
+    taskNames = [put_task("long", gatedScript, gateName, "long.log") for gateName in ("g1", "g2")]
+    ## A task nobody can read shows whether the settling looked at it.
+    os.chmod(storeFolder + "/tasks/%s/hold" % taskNames[1], 0)
+    call_runner("--lines-settle")
+    os.chmod(storeFolder + "/tasks/%s/hold" % taskNames[1], 0o600)
+    open_gate("g1.gate"), open_gate("g2.gate")
+    wait_state(taskNames[1], "done")
+
+
+@check_case
 def queue_latest_keeps_the_newest():
     call_runner("--line-set", "latest", "queue-latest")
     taskNames = [put_task("latest", gatedScript, gateName, "latest.log") for gateName in ("l1", "l2", "l3")]
@@ -133,10 +144,10 @@ def queue_latest_keeps_the_newest():
 @check_case
 def a_failed_task_shows_its_status():
     call_runner("--line-set", "bad", "queue")
-    failedRow = wait_state(put_task("bad", write_script("fails", "echo before\nexit 3\n")), "failed", "done")
+    failedRow = wait_state(put_task("bad", write_script("fails", "echo before ; exit 3")), "failed", "done")
     assert (failedRow["state"], failedRow["status"]) == ("failed", 3), failedRow
     assert failedRow["asked"] <= failedRow["started"] <= failedRow["ended"], failedRow
-    signalRow = wait_state(put_task("bad", write_script("signalled", "kill -TERM $$\n")), "failed", "done")
+    signalRow = wait_state(put_task("bad", write_script("signalled", "kill -TERM $$")), "failed", "done")
     assert (signalRow["state"], signalRow["status"]) == ("failed", 143), signalRow
 
 
@@ -144,7 +155,7 @@ def a_failed_task_shows_its_status():
 def a_task_that_cannot_start_frees_its_line():
     call_runner("--line-set", "broken", "queue")
     open_gate("b1.gate")
-    taskNames = [put_task("broken", scriptsFolder + "/absent"), put_task("broken", write_script("plain", "exit 0\n", 0o644)), put_task("broken", gatedScript, "b1", "broken.log")]
+    taskNames = [put_task("broken", scriptsFolder + "/absent"), put_task("broken", write_script("plain", "exit 0", 0o644)), put_task("broken", gatedScript, "b1", "broken.log")]
     wait_state(taskNames[2], "done")
     for taskName in taskNames[:2]:
         taskRow = read_task(taskName)
@@ -193,7 +204,7 @@ def a_killed_keeper_leaves_the_script_at_work():
 def a_daemon_and_a_killed_keeper_free_the_line():
     call_runner("--line-set", "both", "queue")
     open_gate("e2.gate")
-    leavingTask = put_task("both", write_script("daemonized", "sleep 30 > /dev/null 2>&1 &\necho \"$!\" > \"%s/both.pid\"\nexec \"%s\" e1 both.log\n" % (workFolder, gatedScript)))
+    leavingTask = put_task("both", write_script("daemonized", 'sleep 30 > /dev/null 2>&1 & echo "$!" > ../both.pid ; exec "$@"'), gatedScript, "e1", "both.log")
     nextTask = put_task("both", gatedScript, "e2", "both.log")
     os.kill(keeper_of("e1")[0], signal.SIGKILL)
     open_gate("e1.gate")
@@ -259,7 +270,7 @@ def a_kill_of_all_frees_the_line():
 @check_case
 def many_at_once_run_once_each():
     call_runner("--line-set", "busy", "queue")
-    countScript = write_script("count", 'echo "begin $1" >> "%s/busy.log"\necho "end $1" >> "%s/busy.log"\n' % (workFolder, workFolder))
+    countScript = write_script("count", 'echo "begin $1" >> ../busy.log ; echo "end $1" >> ../busy.log')
     putCalls = [subprocess.Popen([sys.executable, "-B", runnerProgram, "--task-put", "busy", "--", countScript, str(callNumber)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=callEnvironment) for callNumber in range(12)]
     for taskName in [putCall.communicate(timeout=60)[0].decode().strip() for putCall in putCalls]:
         wait_state(taskName, "done")
@@ -269,9 +280,22 @@ def many_at_once_run_once_each():
 
 
 @check_case
+def a_line_is_changed_by_one_at_a_time():
+    call_runner("--line-set", "locked", "queue")
+    with open(storeFolder + "/lines/locked/lock", "w") as lockFile:
+        fcntl.flock(lockFile, fcntl.LOCK_EX)
+        lateCall = subprocess.Popen([sys.executable, "-B", runnerProgram, "--task-put", "locked", "--", write_script("quiet", "")], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=callEnvironment)
+        time.sleep(1)
+        isEarly = lateCall.poll() is not None or os.listdir(storeFolder + "/lines/locked/entries")
+    lateOutput = lateCall.communicate(timeout=60)[0]
+    assert not isEarly, "a line was changed under the lock of another"
+    wait_state(lateOutput.decode().strip(), "done")
+
+
+@check_case
 def a_daemon_left_behind_does_not_hold_the_line():
     call_runner("--line-set", "daemon", "queue")
-    leavingTask = put_task("daemon", write_script("leaves", 'sleep 30 > /dev/null 2>&1 &\necho "$!" > "%s/leaves.pid"\n' % workFolder))
+    leavingTask = put_task("daemon", write_script("leaves", 'sleep 30 > /dev/null 2>&1 & echo "$!" > ../leaves.pid'))
     open_gate("a1.gate")
     try:
         wait_state(put_task("daemon", gatedScript, "a1", "daemon.log"), "done")
@@ -284,7 +308,7 @@ def a_daemon_left_behind_does_not_hold_the_line():
 def input_reaches_the_script_as_data_alone():
     call_runner("--line-set", "data", "queue")
     inputBytes = "$(touch %s/touched)\n`id` '\"\\ конец" % workFolder
-    taskName = put_task("data", write_script("echoes", 'printf "%s|" "$@"\ncat\n'), "a b", "$HOME", "", inputBytes=inputBytes.encode())
+    taskName = put_task("data", write_script("echoes", 'printf "%s|" "$@" ; cat'), "a b", "$HOME", "", inputBytes=inputBytes.encode())
     wait_state(taskName, "done")
     assert json.loads(call_runner("--task-output", taskName, "0"))["text"] == "a b|$HOME||" + inputBytes
     assert not os.path.exists(workFolder + "/touched")
@@ -293,7 +317,7 @@ def input_reaches_the_script_as_data_alone():
 @check_case
 def output_is_read_from_a_position():
     call_runner("--line-set", "output", "queue")
-    taskName = put_task("output", write_script("speaks", 'echo one\necho two >&2\nprintf "\\320"\nuntil [ -f "%s/p1.gate" ] ; do sleep 0.05 ; done\nprintf "\\230 end"\n' % workFolder))
+    taskName = put_task("output", write_script("speaks", r'echo one ; echo two >&2 ; printf "\320" ; "$@" ; printf "\230 end"'), gatedScript, "p1", "speaks.log")
     outputPath = storeFolder + "/tasks/%s/output" % taskName
     wait_until(lambda: os.path.exists(outputPath) and os.path.getsize(outputPath) == 9, "the first nine bytes")
     firstPiece = json.loads(call_runner("--task-output", taskName, "4"))
@@ -307,7 +331,7 @@ def output_is_read_from_a_position():
 @check_case
 def the_environment_is_the_same_for_all():
     call_runner("--line-set", "clean", "queue")
-    taskName = put_task("clean", write_script("shows", "env\n"))
+    taskName = put_task("clean", write_script("shows", "env"))
     wait_state(taskName, "done")
     outputText = json.loads(call_runner("--task-output", taskName, "0"))["text"]
     assert "RIG_SECRET" not in outputText and "MMDAPP=%s\n" % appFolder in outputText and "MDCI_TASK=%s\n" % taskName in outputText, outputText
@@ -385,6 +409,19 @@ def a_host_without_python_is_told_so():
     os.symlink("/bin/bash", workFolder + "/bin/bash")
     callResult = subprocess.run(["/bin/bash", runnerCommand, "--line-list"], capture_output=True, env=dict(callEnvironment, PATH=workFolder + "/bin"), timeout=60)
     assert callResult.returncode == 1 and b"needs python3" in callResult.stderr, callResult
+
+
+@check_case
+def every_keeper_goes_in_the_end():
+    ## Also what lets the scratch folder go: a keeper at work would make its store again.
+    for taskName in os.listdir(storeFolder + "/tasks"):
+        with open(storeFolder + "/tasks/%s/hold" % taskName) as holdFile:
+            def take_hold():
+                try:
+                    return fcntl.flock(holdFile, fcntl.LOCK_EX | fcntl.LOCK_NB) is None
+                except BlockingIOError:
+                    return False
+            wait_until(take_hold, "the end of the keeper of " + taskName)
 
 
 for caseFunction in checkCases:

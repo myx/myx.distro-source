@@ -16,7 +16,6 @@ import shutil
 import subprocess
 import sys
 
-STORE_ROOT = os.path.join(os.environ["MMDAPP"], ".local", "source-runner")
 LINE_WAYS = ("parallel", "one-at-time", "queue", "queue-latest")
 FACT_NAMES = ("name", "action", "project", "revision", "trigger", "change", "matched", "by", "group", "account")
 ## Every script gets these and no more: a task of a queue is started by the one before it, and a caller may hold secrets.
@@ -31,14 +30,13 @@ class RunnerRefusal(Exception):
 def line_folder(lineName):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", lineName):
         raise RunnerRefusal("not a name of a line: %s" % lineName)
-    return os.path.join(STORE_ROOT, "lines", lineName)
+    return "lines/" + lineName
 
 
 def task_folder(taskName):
-    taskPath = os.path.join(STORE_ROOT, "tasks", taskName)
-    if not re.fullmatch(r"action-[0-9TZ]+-[0-9a-f]+", taskName) or not os.path.isdir(taskPath):
+    if not re.fullmatch(r"action-[0-9TZ]+-[0-9a-f]+", taskName) or not os.path.isdir("tasks/" + taskName):
         raise RunnerRefusal("no such task: %s" % taskName)
-    return taskPath
+    return "tasks/" + taskName
 
 
 def moment_now():
@@ -76,33 +74,27 @@ def write_end(taskPath, endState, **endFacts):
     write_record(taskPath + "/end.json", dict(endFacts, state=endState, ended=moment_now()), isOnce=True)
 
 
-def is_held(taskPath):
+def read_state(taskPath):
+    """What the files of a task say now: its state, and the facts of its start and its end."""
+    ## The lock is asked before the files are read: whatever a keeper wrote before it went is then seen.
     with open(taskPath + "/hold") as holdFile:
         try:
             ## Shared, so two readers never take each other for a keeper.
             fcntl.flock(holdFile, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            isAtWork = False
         except BlockingIOError:
-            return True
-    return False
-
-
-def is_script_alive(startData):
-    try:
-        return os.getsid(startData.get("process", 0) or -1) == startData["session"]
-    except (OSError, OverflowError):
-        return False
-
-
-def read_state(taskPath):
-    """What the files of a task say now: its state, and the facts of its start and its end."""
-    ## The lock is asked before the files are read: whatever a keeper wrote before it went is then seen.
-    isHeld = is_held(taskPath)
+            isAtWork = True
     startData = read_record(taskPath + "/started.json")
     endData = read_record(taskPath + "/end.json")
     startFacts = {"started": startData["started"]} if startData else {}
     if endData is not None:
         return {**startFacts, "state": "unknown", "reason": "how it ended cannot be read", **endData} if not endData else {**startFacts, **endData}
-    if isHeld or startData and is_script_alive(startData):
+    if startData and not isAtWork:
+        try:
+            isAtWork = os.getsid(startData["process"]) == startData["session"]
+        except ProcessLookupError:
+            pass
+    if isAtWork:
         return dict(startFacts, state="running")
     if startData is None:
         return {"state": "waiting"}
@@ -132,28 +124,25 @@ class LineChange:
         self.lockFile.close()
 
     def read_entries(self):
-        """The tasks that have not ended, in order, as pairs of path and state. Entries of the others go."""
-        openTasks = []
+        """The tasks that have not ended, in order, as pairs of path and state, each read when it is asked for. Entries of the others go."""
         for entryName in sorted(os.listdir(self.linePath + "/entries")):
-            taskPath = os.path.join(STORE_ROOT, "tasks", entryName.partition(".")[2])
+            taskPath = "tasks/" + entryName.partition(".")[2]
             ## An entry is written before its task, so a put that was killed between the two leaves one without a task.
             taskState = read_state(taskPath) if os.path.isdir(taskPath) else {"state": "stopped"}
             if taskState["state"] == "unknown":
                 write_end(taskPath, "unknown", reason=taskState["reason"])
             if taskState["state"] in ("waiting", "running"):
-                openTasks.append((taskPath, taskState["state"]))
+                yield taskPath, taskState["state"]
             else:
-                os.unlink(os.path.join(self.linePath, "entries", entryName))
-        return openTasks
+                os.unlink("%s/entries/%s" % (self.linePath, entryName))
 
     def settle_line(self):
-        openTasks = self.read_entries()
         if self.lineData["way"] == "queue-latest":
-            waitingPaths = [taskPath for taskPath, taskState in openTasks if taskState == "waiting"]
+            waitingPaths = [taskPath for taskPath, taskState in self.read_entries() if taskState == "waiting"]
             for olderPath in waitingPaths[:-1]:
                 write_end(olderPath, "stopped", reason="replaced by %s" % os.path.basename(waitingPaths[-1]))
-            openTasks = self.read_entries()
-        for taskPath, taskState in openTasks:
+        ## A line of one at a time ends the walk at its first open task, however many wait behind it.
+        for taskPath, taskState in self.read_entries():
             if taskState == "waiting":
                 start_keeper(self.lineData["name"], taskPath)
             if self.lineData["way"] != "parallel" and read_state(taskPath)["state"] in ("waiting", "running"):
@@ -174,11 +163,12 @@ def keep_task(lineName, taskPath):
     ## The process that becomes the script writes its own number, so a script never runs unknown to the store.
     def write_start():
         write_record(taskPath + "/started.json", {"started": moment_now(), "process": os.getpid(), "session": os.getsid(0)}, isOnce=True)
+        os.chdir(os.environ["MMDAPP"])
 
     try:
         taskData = read_record(taskPath + "/task.json")
         with open(taskPath + "/input", "rb") as inputFile, open(taskPath + "/output", "ab") as outputFile:
-            exitStatus = subprocess.Popen(taskData["words"], stdin=inputFile, stdout=outputFile, stderr=subprocess.STDOUT, cwd=os.environ["MMDAPP"], env=dict(taskData["settings"], MDCI_TASK=taskData["id"]), preexec_fn=write_start).wait()
+            exitStatus = subprocess.Popen(taskData["words"], stdin=inputFile, stdout=outputFile, stderr=subprocess.STDOUT, env=dict(taskData["settings"], MDCI_TASK=taskData["id"]), preexec_fn=write_start).wait()
         write_end(taskPath, "failed" if exitStatus else "done", status=exitStatus if exitStatus >= 0 else 128 - exitStatus)
     except Exception as startError:
         write_end(taskPath, "failed", reason="could not start: %s: %s" % (type(startError).__name__, startError))
@@ -199,14 +189,14 @@ def set_line(lineName, wayName, limitText=None):
 
 
 def line_names():
-    return [lineName for lineName in sorted(os.listdir(os.path.join(STORE_ROOT, "lines"))) if read_record(os.path.join(STORE_ROOT, "lines", lineName, "line.json"))]
+    return [lineName for lineName in sorted(os.listdir("lines")) if read_record("lines/%s/line.json" % lineName)]
 
 
 def list_lines():
     lineRows = []
     for lineName in line_names():
         with LineChange(lineName) as lineChange:
-            openTasks = lineChange.read_entries()
+            openTasks = list(lineChange.read_entries())
             lineRows.append(dict(lineChange.lineData, **{stateName: [os.path.basename(taskPath) for taskPath, taskState in openTasks if taskState == stateName] for stateName in ("running", "waiting")}))
     print(json.dumps(lineRows, ensure_ascii=False))
 
@@ -225,28 +215,27 @@ def put_task(lineName, *putWords):
     if putWords[:1] != ("--",) or not putWords[1:2] or not putWords[1]:
         raise RunnerRefusal("the script is expected after --")
     taskName = "action-%s-%s" % (datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ"), secrets.token_hex(4))
-    taskPath = os.path.join(STORE_ROOT, "tasks", taskName)
     lineChange = LineChange(lineName)
-    newPath = os.path.join(STORE_ROOT, "new", taskName)
+    newPath = "new/" + taskName
     os.makedirs(newPath)
     try:
         ## The input may come slowly, so it is taken before the lock of the line.
         with open(newPath + "/input", "wb") as inputFile:
             shutil.copyfileobj(sys.stdin.buffer, inputFile)
         for emptyName in ("output", "hold"):
-            open(os.path.join(newPath, emptyName), "x").close()
+            open("%s/%s" % (newPath, emptyName), "x").close()
         with lineChange:
             lineChange.settle_line()
-            openTasks = lineChange.read_entries()
+            if lineChange.lineData["way"] == "one-at-time":
+                for busyPath, busyState in lineChange.read_entries():
+                    raise RunnerRefusal("the line %s is at work on %s" % (lineName, os.path.basename(busyPath)))
             lineLimit = lineChange.lineData["limit"]
-            if lineChange.lineData["way"] == "one-at-time" and openTasks:
-                raise RunnerRefusal("the line %s is at work on %s" % (lineName, os.path.basename(openTasks[0][0])))
-            if lineLimit and len(openTasks) >= lineLimit:
+            if lineLimit and len(list(lineChange.read_entries())) >= lineLimit:
                 raise RunnerRefusal("the line %s is full: it holds %d" % (lineName, lineLimit))
             write_record(newPath + "/task.json", dict(taskFacts, id=taskName, kind="action", line=lineName, asked=moment_now(), words=putWords[1:], settings={settingName: os.environ[settingName] for settingName in KEPT_SETTINGS if settingName in os.environ}))
             entryNumber = max([int(entryName.partition(".")[0]) for entryName in os.listdir(lineChange.linePath + "/entries")], default=0) + 1
-            open(os.path.join(lineChange.linePath, "entries", "%08d.%s" % (entryNumber, taskName)), "x").close()
-            os.rename(newPath, taskPath)
+            open("%s/entries/%08d.%s" % (lineChange.linePath, entryNumber, taskName), "x").close()
+            os.rename(newPath, "tasks/" + taskName)
             lineChange.settle_line()
     finally:
         shutil.rmtree(newPath, ignore_errors=True)
@@ -254,8 +243,7 @@ def put_task(lineName, *putWords):
 
 
 def list_tasks():
-    tasksRoot = os.path.join(STORE_ROOT, "tasks")
-    print(json.dumps([read_task(os.path.join(tasksRoot, taskName)) for taskName in sorted(os.listdir(tasksRoot))], ensure_ascii=False))
+    print(json.dumps([read_task("tasks/" + taskName) for taskName in sorted(os.listdir("tasks"))], ensure_ascii=False))
 
 
 def show_task(taskName):
@@ -291,20 +279,19 @@ RUNNER_OPERATIONS = {
 }
 
 
-def run_operation(operationName="", *operationWords):
-    operationFunction, leastWords, mostWords = RUNNER_OPERATIONS.get(operationName, (None, 0, 0))
-    if operationFunction is None:
+try:
+    operationName, *operationWords = sys.argv[1:] or [""]
+    if operationName not in RUNNER_OPERATIONS:
         raise RunnerRefusal("no such operation: %s" % operationName)
+    operationFunction, leastWords, mostWords = RUNNER_OPERATIONS[operationName]
     if len(operationWords) < leastWords or mostWords is not None and len(operationWords) > mostWords:
         raise RunnerRefusal("%s: a wrong number of words, see --help" % operationName)
-    os.makedirs(STORE_ROOT, mode=0o700, exist_ok=True)
+    ## Every path below is relative to the store.
+    os.makedirs(os.environ["MMDAPP"] + "/.local/source-runner", mode=0o700, exist_ok=True)
+    os.chdir(os.environ["MMDAPP"] + "/.local/source-runner")
     for folderName in ("lines", "tasks", "new"):
-        os.makedirs(os.path.join(STORE_ROOT, folderName), exist_ok=True)
+        os.makedirs(folderName, exist_ok=True)
     operationFunction(*operationWords)
-
-
-try:
-    run_operation(*sys.argv[1:])
 except RunnerRefusal as refusalError:
     print("⛔ ERROR: DistroSourceRunner: %s" % refusalError, file=sys.stderr)
     sys.exit(10)

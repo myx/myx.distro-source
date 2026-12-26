@@ -90,6 +90,17 @@ Content moved to "A credential-class provides value reaches the index whole", be
 - The credential words once matched here are PASSWORD, PASSWD, HTPASSWD, PASSPHRASE, SECRET, TOKEN, APIKEY, API_KEY, PRIVATE_KEY, ACCESS_KEY and CREDENTIAL, with an optional plural `S`. None of them changes how a row is written.
 - The `myx.distro-system` index writer repeats no rule of its own, so what this writer emits is what the index carries.
 
+## The runner of tasks
+
+- `DistroSourceRunner.fn.sh` runs scripts as tasks in lines. Its program is `sh-lib/runner/SourceRunner.py`, and its help states the operations.
+- It is no service. Each task has a keeper, a process of its own in a session of its own, that runs the script, writes how it ended and settles its line.
+- It is Python for its lock. A `flock` ends with its holder, whatever killed it. A shell has no such lock on all three platforms.
+- The state of a task is read from what is there, and never kept. An end that is written decides. Then the lock of the keeper, then the process of the script by its number and its session.
+- Only the holder of the lock of a line starts a keeper, and only for a task that nobody holds. Without that rule a line and a keeper can wait for each other for good.
+- The process that becomes the script writes `started.json` itself, before it becomes it. A kill before that leaves the task waiting, and it is started again. A kill after it never runs the script twice.
+- `--task-put` runs any script its caller names. Whoever serves people calls it only for declared actions.
+- `sh-test/SourceRunnerCheck.test.sh` is its check.
+
 ## MDCI change hooks: the direction
 
 Audience: whoever designs MDCI's change hooks.

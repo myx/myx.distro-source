@@ -21,6 +21,8 @@
 	- `SyncGitSource.fn.sh` — clone or update one project from git.
 	- `RebuildActions.fn.sh` — regenerate the workspace `actions/` directory.
 	- `RebuildKnownHosts.fn.sh` — regenerate workspace `ssh/known_hosts` from project entries.
+- Run tasks:
+	- `DistroSourceRunner.fn.sh` — run scripts as tasks in lines, and read their state and output.
 - Clean up:
 	- `CleanAllOutputs.fn.sh` — remove every generated artifact and cache.
 	- `CleanSourceToCached.fn.sh` — remove source-cache artifacts.
@@ -80,6 +82,7 @@ Each tool has a manual with its full syntax, options and examples.
 - [DistroImagePrepare](../sh-lib/help/Help.DistroImagePrepare.help.md)
 - [DistroSourcePrepare](../sh-lib/help/Help.DistroSourcePrepare.help.md)
 - [DistroSourceProcess](../sh-lib/help/Help.DistroSourceProcess.help.md)
+- [DistroSourceRunner](../sh-lib/help/Help.DistroSourceRunner.help.md)
 - [DistroSourceTools](../sh-lib/help/Help.DistroSourceTools.help.md)
 - [Help](../sh-lib/help/Help.Help.help.md)
 - [ListChangedSourceProjects](../sh-lib/help/Help.ListChangedSourceProjects.help.md)
