@@ -20,8 +20,8 @@
 ##  Options:
 
 		--continue
-			Continues processing remaining builders after a
-			builder failure.
+			Accepted and changes nothing: a failed builder is listed
+			under Problems and the remaining builders always run.
 
 		--only
 		--build-distro-from-output
@@ -41,6 +41,3 @@
 
 		# Run only final output->distro stage
 		`BuildDistroFromSource.fn.sh --only`
-
-		# Run full pipeline and continue after builder failures
-		`BuildDistroFromSource.fn.sh --continue`

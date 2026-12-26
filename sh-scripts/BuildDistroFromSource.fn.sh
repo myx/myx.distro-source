@@ -18,12 +18,12 @@ BuildDistroFromSource(){
 	set -e
 	echo "BuildDistroFromSource: started: builders base directory, $MMDAPP/source $MDSC_SOURCE" >&2
 
-	local MDSC_BUILD_CONTINUE= buildOnlyLastStage=
+	local buildOnlyLastStage=
 
 	while true ; do
 		case "$1" in
 			--continue)
-				MDSC_BUILD_CONTINUE=y; shift; continue
+				shift; continue
 			;;
 			--only|--build-distro-from-output)
 				buildOnlyLastStage=y; shift; continue
@@ -40,20 +40,20 @@ BuildDistroFromSource(){
 		(
 			DistroSystemContext --distro-from-source
 			Require BuildCachedFromSource
-			BuildCachedFromSource ${MDSC_BUILD_CONTINUE:+--continue} "$@"
+			BuildCachedFromSource "$@"
 			DistroSystemContext --uncache
 			set -e
 		)
 		(
 			DistroSystemContext --distro-from-cached
 			Require BuildOutputFromCached
-			BuildOutputFromCached ${MDSC_BUILD_CONTINUE:+--continue} "$@"
+			BuildOutputFromCached "$@"
 			DistroSystemContext --uncache
 			set -e
 		)
 		(
 			DistroSystemContext --distro-from-output
-			BuildDistroFromSource ${MDSC_BUILD_CONTINUE:+--continue} --only "$@"
+			BuildDistroFromSource --only "$@"
 			DistroSystemContext --uncache
 			set -e
 		)
@@ -83,11 +83,7 @@ BuildDistroFromSource(){
 			}
 			echo "⛔ ERROR: BuildDistroFromSource: ${BUILDER##*/} failed!" >&2
 			Distro DistroBuildProblems --add image BuildDistroFromSource "$builderProject" "builders/${BUILDER##*/builders/}" "builder failed with status $builderStatus"
-			if [ -z "$MDSC_BUILD_CONTINUE" ]; then
-				Distro DistroBuildProblems --print image
-				set +e ; return 1
-			fi
-			echo "⛔ ERROR: BuildDistroFromSource: --continue used, continuing after error!" >&2
+			echo "⛔ ERROR: BuildDistroFromSource: continuing after error!" >&2
 		}
 
 		set -e

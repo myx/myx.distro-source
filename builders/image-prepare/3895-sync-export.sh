@@ -35,7 +35,7 @@ SyncExportsFromOutput(){
 		mkdir -p "${EXPORT_DST%/*}"
 		rsync -ai --delete "$CACHED_DIR/$SRC" "$EXPORT_DST" 2>&1 \
 		| (grep -v --line-buffered -E '>f\.\.t\.+ ' >&2 || :)
-		return 0
+		return
 	fi
 
 	if test -e "$SOURCE_DIR/$SRC" ; then
@@ -43,7 +43,7 @@ SyncExportsFromOutput(){
 		mkdir -p "${EXPORT_DST%/*}"
 		rsync -ai --delete "$SOURCE_DIR/$SRC" "$EXPORT_DST" 2>&1 \
 		| (grep -v --line-buffered -E '>f\.\.t\.+ ' >&2 || :)
-		return 0
+		return
 	fi
 
 	echo "⛔ ERROR: export file not found: $SRC" 
@@ -55,5 +55,6 @@ Distro DistroBuildProblems --clear image 3895-sync-export "$( Distro ListDistroP
 Distro ListDistroProvides --select-changed --filter-and-cut "deploy-export" \
 | sed "s|:| |g" \
 | while read -r projectName sourceName targetName ; do
-	SyncExportsFromOutput "$projectName" "$sourceName" "$targetName"
+	SyncExportsFromOutput "$projectName" "$sourceName" "$targetName" \
+	|| Distro DistroBuildProblems --add image 3895-sync-export "$projectName" "$sourceName" "export not copied"
 done

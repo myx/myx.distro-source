@@ -13,8 +13,8 @@
 ##  Options:
 
 		--continue
-			Continues processing remaining builders after a
-			builder failure.
+			Accepted and changes nothing: a failed builder is listed
+			under Problems and the remaining builders always run.
 
 		--help
 			Prints command help and exits before running stage 2.
@@ -24,8 +24,5 @@
 
 ##  Examples:
 
-		# Run prepared->output stage with fail-fast behavior
+		# Run prepared->output stage
 		`BuildOutputFromCached.fn.sh`
-
-		# Continue running builders after individual failures
-		`BuildOutputFromCached.fn.sh --continue`

@@ -95,5 +95,6 @@ Distro DistroBuildProblems --clear image 3896-sync-built-exports "$( Distro List
 ListDistroProvides --select-changed --filter-and-cut "deploy-export-built" \
 | sed "s|:| |g" \
 | while read -r projectName sourceName targetName ; do
-	SyncBuiltExportsFromOutput "$projectName" "$sourceName" "$targetName"
+	SyncBuiltExportsFromOutput "$projectName" "$sourceName" "$targetName" \
+	|| Distro DistroBuildProblems --add image 3896-sync-built-exports "$projectName" "$sourceName" "export not copied"
 done

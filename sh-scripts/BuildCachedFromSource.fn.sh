@@ -18,12 +18,10 @@ BuildCachedFromSource(){
 	set -e
 	echo "BuildCachedFromSource: started: builders base directory, $MMDAPP/source $MDSC_SOURCE" >&2
 
-	local MDSC_BUILD_CONTINUE=
-
 	while true ; do
 		case "$1" in
 			--continue)
-				MDSC_BUILD_CONTINUE=y; shift; continue
+				shift; continue
 			;;
 			*)
 				break
@@ -53,11 +51,7 @@ BuildCachedFromSource(){
 			}
 			echo "⛔ ERROR: BuildCachedFromSource: ${BUILDER##*/} failed!" >&2
 			Distro DistroBuildProblems --add cached BuildCachedFromSource "$builderProject" "builders/${BUILDER##*/builders/}" "builder failed with status $builderStatus"
-			if [ -z "$MDSC_BUILD_CONTINUE" ]; then
-				Distro DistroBuildProblems --print cached
-				set +e ; return 1
-			fi
-			echo "⛔ ERROR: BuildCachedFromSource: --continue used, continuing after error!" >&2
+			echo "⛔ ERROR: BuildCachedFromSource: continuing after error!" >&2
 		}
 
 		set -e
