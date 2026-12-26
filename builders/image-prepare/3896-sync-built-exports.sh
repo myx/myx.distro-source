@@ -92,7 +92,7 @@ SyncBuiltExportsFromOutput(){
 
 Require ListDistroProvides
 Distro DistroBuildProblems --clear image 3896-sync-built-exports "$( Distro ListDistroProjects --select-changed )"
-Distro ListDistroProvides --select-changed --filter-and-cut "deploy-export-built" \
+ListDistroProvides --select-changed --filter-and-cut "deploy-export-built" \
 | sed "s|:| |g" \
 | while read -r projectName sourceName targetName ; do
 	SyncBuiltExportsFromOutput "$projectName" "$sourceName" "$targetName"

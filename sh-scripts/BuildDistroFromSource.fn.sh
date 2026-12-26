@@ -39,19 +39,21 @@ BuildDistroFromSource(){
 	if [ -z "$buildOnlyLastStage" ]; then 
 		(
 			DistroSystemContext --distro-from-source
-			Distro BuildCachedFromSource "$@"
+			Require BuildCachedFromSource
+			BuildCachedFromSource ${MDSC_BUILD_CONTINUE:+--continue} "$@"
 			DistroSystemContext --uncache
 			set -e
 		)
 		(
 			DistroSystemContext --distro-from-cached
-			Distro BuildOutputFromCached "$@"
+			Require BuildOutputFromCached
+			BuildOutputFromCached ${MDSC_BUILD_CONTINUE:+--continue} "$@"
 			DistroSystemContext --uncache
 			set -e
 		)
 		(
 			DistroSystemContext --distro-from-output
-			Distro BuildDistroFromSource --only "$@"
+			BuildDistroFromSource ${MDSC_BUILD_CONTINUE:+--continue} --only "$@"
 			DistroSystemContext --uncache
 			set -e
 		)
