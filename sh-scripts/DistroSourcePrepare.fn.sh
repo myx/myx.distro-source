@@ -42,7 +42,7 @@ DistroSourcePrepare(){
 		;;
 		--sync-cached-from-source)
 			shift
-			. "$MDLT_ORIGIN/myx/myx.distro-source/sh-lib/source-prepare/SyncSourceCachedFromSource.include"
+			( . "$MDLT_ORIGIN/myx/myx.distro-source/sh-lib/source-prepare/SyncSourceCachedFromSource.include" )
 
 			local CACHE_ROOT="$MMDAPP/.local/source-cache"
 

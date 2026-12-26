@@ -24,11 +24,15 @@ mkdir -p "$MMDAPP/.local/temp"
 
 local FIFO="$MMDAPP/.local/temp/scan-source-changes.fifo.$TMP_SUFFIX"
 mkfifo "$FIFO"
+trap "rm -f -- $( printf '%q ' "$FIFO" "$NEW_PROJECTS" "$NEW_NAMESPACES" )" EXIT
 exec 3<> "$FIFO"   # fd 3 is now the pipe
 
 {
+	set +e
 	. "$MDLT_ORIGIN/myx/myx.distro-source/sh-lib/source-prepare/ScanSourceProjects.include" \
-	| tee "$NEW_PROJECTS" "$FIFO" || : # to awk
+	| tee "$NEW_PROJECTS" "$FIFO" # to awk
+	scanStatus="${PIPESTATUS[0]}"
+	set -e
 	
 	printf '\n' > "$FIFO" # end-of-stream for awk
 	# echo >&3 # end-of-stream for awk
@@ -38,8 +42,10 @@ exec 3<> "$FIFO"   # fd 3 is now the pipe
 	| tee "$NEW_NAMESPACES" || : | while IFS= read -r repositoryName; do
 		printf '%s/repository.inf\n' "$repositoryName"
 	done
+	exit "$scanStatus"
 } \
 | (
+	set -o pipefail
 	set -- --execute-sync
 	. "$MDLT_ORIGIN/myx/myx.distro-source/sh-lib/source-prepare/ScanSyncSourceChanges.include"
 ) \
@@ -91,6 +97,7 @@ fi \
 		touch "$projectName"
 	done
 )
+local pipeStatus=( "${PIPESTATUS[@]}" )
 
 rm "$FIFO"         # no more name on disk, pipe lives on via fd 3
 # 4) close fd 3
@@ -112,9 +119,20 @@ if [ -s "$NEW_CHANGED" ]; then
 
 	# update all-projects all-namespaces lists
 	
-	mv "$NEW_PROJECTS" "$ALL_PROJECTS"
-	mv "$NEW_NAMESPACES" "$ALL_NAMESPACES"
-	touch "$ALL_PROJECTS" "$ALL_NAMESPACES"
+	if [ "${pipeStatus[0]}" -eq 0 ]; then
+		mv "$NEW_PROJECTS" "$ALL_PROJECTS"
+		mv "$NEW_NAMESPACES" "$ALL_NAMESPACES"
+		touch "$ALL_PROJECTS" "$ALL_NAMESPACES"
+	fi
 else
 	rm -rf "$NEW_PROJECTS" "$NEW_NAMESPACES"
+fi
+
+if [ "${pipeStatus[0]}" -ne 0 ]; then
+	echo "$MDSC_CMD: ⛔ ERROR: source project scan failed (status ${pipeStatus[0]}), the project list is kept as it was" >&2
+	return 1
+fi
+if [ "${pipeStatus[1]}" -ne 0 ]; then
+	echo "$MDSC_CMD: ⛔ ERROR: source sync failed (status ${pipeStatus[1]}), the source cache is incomplete" >&2
+	return 1
 fi
