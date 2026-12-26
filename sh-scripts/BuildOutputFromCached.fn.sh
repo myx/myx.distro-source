@@ -38,13 +38,18 @@ BuildOutputFromCached(){
 			set -e
 			
 			local BUILDER="$1"
+			local builderProject="${BUILDER%/builders/*}"
+			builderProject="${builderProject##*/source/}"
+			builderProject="${builderProject##*/sources/}"
 			echo "BuildOutputFromCached: ${BUILDER##*/} builder started" >&2
 			#### want to run in separate process anyways
-			if ( set -e -o pipefail ; . "$BUILDER" ) 1>&2 ; then
+			( set -e -o pipefail ; . "$BUILDER" ) 1>&2 && {
 				echo "BuildOutputFromCached: ${BUILDER##*/} builder done." >&2
 				return 0
-			fi
+			}
+			local builderStatus=$?
 			echo "⛔ ERROR: BuildOutputFromCached: ${BUILDER##*/} failed!" >&2
+			Distro DistroBuildProblems --add output BuildOutputFromCached "$builderProject" "builders/${BUILDER##*/builders/}" "builder failed with status $builderStatus"
 			if [ -z "$MDSC_BUILD_CONTINUE" ]; then
 				set +e ; return 1
 			fi
@@ -91,12 +96,16 @@ BuildOutputFromCached(){
 		echo 'BuildOutputFromCached: Builders list:' >&2
 		printf '\t%s\n' $BUILDERS >&2
 		
+		Distro DistroBuildProblems --clear output BuildOutputFromCached
+
 		for BUILDER in $BUILDERS ; do
 			Prefix "c ${BUILDER##*/}" RebuildOutputFromCachedBuilderRaw "$BUILDER"
 			wait
 		done
 
 		echo "BuildOutputFromCached: All Builders passed." >&2
+
+		Distro DistroBuildProblems --print output
 
 		Prefix "populate-processed" \
 		Distro DistroSourceProcess --ingest-distro-index-from-processed

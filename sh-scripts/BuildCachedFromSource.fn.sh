@@ -38,13 +38,18 @@ BuildCachedFromSource(){
 			set -e
 			
 			local BUILDER="$1"
+			local builderProject="${BUILDER%/builders/*}"
+			builderProject="${builderProject##*/source/}"
+			builderProject="${builderProject##*/sources/}"
 			echo "BuildCachedFromSource: ${BUILDER##*/} builder started" >&2
 			#### want to run in separate process anyways
-			if ( set -e -o pipefail ; . "$BUILDER" ) 1>&2 ; then
+			( set -e -o pipefail ; . "$BUILDER" ) 1>&2 && {
 				echo "BuildCachedFromSource: ${BUILDER##*/} builder done." >&2
 				return 0
-			fi
+			}
+			local builderStatus=$?
 			echo "⛔ ERROR: BuildCachedFromSource: ${BUILDER##*/} failed!" >&2
+			Distro DistroBuildProblems --add cached BuildCachedFromSource "$builderProject" "builders/${BUILDER##*/builders/}" "builder failed with status $builderStatus"
 			if [ -z "$MDSC_BUILD_CONTINUE" ]; then
 				set +e ; return 1
 			fi
@@ -91,12 +96,16 @@ BuildCachedFromSource(){
 		echo 'BuildCachedFromSource: Builders list:' >&2
 		printf '\t%s\n' $BUILDERS >&2
 		
+		Distro DistroBuildProblems --clear cached BuildCachedFromSource
+
 		for BUILDER in $BUILDERS ; do
 			Prefix "s ${BUILDER##*/}" RebuildCachedFromSourceBuilderRaw "$BUILDER"
 			wait
 		done
 
 		echo "BuildCachedFromSource: All Builders passed." >&2
+
+		Distro DistroBuildProblems --print cached
 
 		Prefix "populate-prepared" \
 		Distro DistroSourcePrepare --ingest-distro-index-from-prepared
