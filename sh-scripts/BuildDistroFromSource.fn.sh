@@ -71,14 +71,18 @@ BuildDistroFromSource(){
 			builderProject="${builderProject##*/sources/}"
 			echo "BuildDistroFromSource: ${BUILDER##*/} builder started" >&2
 			#### want to run in separate process anyways
-			( set -e -o pipefail ; . "$BUILDER" ) 1>&2 && {
+			set +e
+			( set -e -o pipefail ; . "$BUILDER" ) 1>&2
+			local builderStatus=$?
+			set -e
+			[ 0 != "$builderStatus" ] || {
 				echo "BuildDistroFromSource: ${BUILDER##*/} builder done." >&2
 				return 0
 			}
-			local builderStatus=$?
 			echo "⛔ ERROR: BuildDistroFromSource: ${BUILDER##*/} failed!" >&2
 			Distro DistroBuildProblems --add image BuildDistroFromSource "$builderProject" "builders/${BUILDER##*/builders/}" "builder failed with status $builderStatus"
 			if [ -z "$MDSC_BUILD_CONTINUE" ]; then
+				Distro DistroBuildProblems --print image
 				set +e ; return 1
 			fi
 			echo "⛔ ERROR: BuildDistroFromSource: --continue used, continuing after error!" >&2
@@ -128,8 +132,9 @@ BuildDistroFromSource(){
 		
 		Distro DistroBuildProblems --clear image BuildDistroFromSource
 
+		set -o pipefail
 		for BUILDER in $BUILDERS ; do
-			Prefix "s ${BUILDER##*/}" RebuildDistroFromOutputBuilderRaw "$BUILDER"
+			RebuildDistroFromOutputBuilderRaw "$BUILDER" 2>&1 | Prefix -o "s ${BUILDER##*/}" cat
 			wait
 		done
 

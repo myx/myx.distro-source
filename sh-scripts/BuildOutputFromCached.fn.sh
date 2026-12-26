@@ -43,14 +43,18 @@ BuildOutputFromCached(){
 			builderProject="${builderProject##*/sources/}"
 			echo "BuildOutputFromCached: ${BUILDER##*/} builder started" >&2
 			#### want to run in separate process anyways
-			( set -e -o pipefail ; . "$BUILDER" ) 1>&2 && {
+			set +e
+			( set -e -o pipefail ; . "$BUILDER" ) 1>&2
+			local builderStatus=$?
+			set -e
+			[ 0 != "$builderStatus" ] || {
 				echo "BuildOutputFromCached: ${BUILDER##*/} builder done." >&2
 				return 0
 			}
-			local builderStatus=$?
 			echo "⛔ ERROR: BuildOutputFromCached: ${BUILDER##*/} failed!" >&2
 			Distro DistroBuildProblems --add output BuildOutputFromCached "$builderProject" "builders/${BUILDER##*/builders/}" "builder failed with status $builderStatus"
 			if [ -z "$MDSC_BUILD_CONTINUE" ]; then
+				Distro DistroBuildProblems --print output
 				set +e ; return 1
 			fi
 			echo "⛔ ERROR: BuildOutputFromCached: --continue used, continuing after error!" >&2
@@ -98,8 +102,9 @@ BuildOutputFromCached(){
 		
 		Distro DistroBuildProblems --clear output BuildOutputFromCached
 
+		set -o pipefail
 		for BUILDER in $BUILDERS ; do
-			Prefix "c ${BUILDER##*/}" RebuildOutputFromCachedBuilderRaw "$BUILDER"
+			RebuildOutputFromCachedBuilderRaw "$BUILDER" 2>&1 | Prefix -o "c ${BUILDER##*/}" cat
 			wait
 		done
 
