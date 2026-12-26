@@ -378,13 +378,202 @@ def a_half_made_line_does_not_stop_the_others():
     call_runner("--lines-settle")
 
 
+def is_alive(pidName):
+    try:
+        os.kill(int(read_file(pidName)), 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+@check_case
+def a_stop_ends_everything_it_started():
+    call_runner("--line-set", "halt", "queue")
+    open_gate("h2.gate")
+    ## One child stays in the session of the task. The other makes a session of its own, and outlives its parent.
+    familyScript = write_script("family", 'sleep 61 & echo "$!" > ../near.pid ; "$@" & wait')
+    stoppedTask = put_task("halt", familyScript, sys.executable, "-c", "import os, signal, time; os.setsid(); signal.signal(signal.SIGTERM, signal.SIG_IGN); open('../far.pid', 'w').write(str(os.getpid())); time.sleep(61)")
+    nextTask = put_task("halt", gatedScript, "h2", "halt.log")
+    wait_until(lambda: os.path.exists(workFolder + "/far.pid") and read_file("far.pid"), "the far child")
+    stoppedRow = json.loads(call_runner("--task-stop", stoppedTask, "by the-owner"))
+    assert not is_alive("near.pid") and not is_alive("far.pid"), "a process of the task is left"
+    assert (stoppedRow["state"], stoppedRow["reason"]) == ("stopped", "by the-owner") and stoppedRow["ended"], stoppedRow
+    assert wait_state(nextTask, "done")["started"] >= stoppedRow["ended"]
+    assert read_task(stoppedTask) == stoppedRow
+
+
+@check_case
+def a_stop_ends_a_script_that_ignores_it():
+    call_runner("--line-set", "stubborn", "queue")
+    stubbornTask = put_task("stubborn", write_script("stubborn", 'trap "" TERM ; echo "$$" > ../stubborn.pid ; while [ -d "$PWD" ] ; do sleep 0.1 ; done'))
+    wait_until(lambda: os.path.exists(workFolder + "/stubborn.pid") and read_file("stubborn.pid"), "the stubborn script")
+    ## The call itself is killed: the stop was asked, and goes on.
+    stopCall = subprocess.Popen([sys.executable, "-B", runnerProgram, "--task-stop", stubbornTask], stdout=subprocess.DEVNULL, env=callEnvironment)
+    time.sleep(1)
+    stopCall.kill()
+    stopCall.wait()
+    assert read_task(stubbornTask)["state"] == "running"
+    assert "reason" in wait_state(stubbornTask, "stopped") and not is_alive("stubborn.pid")
+
+
+@check_case
+def a_stop_of_a_waiting_task_leaves_the_running_one():
+    call_runner("--line-set", "spare", "queue")
+    taskNames = [put_task("spare", gatedScript, gateName, "spare.log") for gateName in ("v1", "v2")]
+    assert json.loads(call_runner("--task-stop", taskNames[1]))["state"] == "stopped"
+    assert read_task(taskNames[0])["state"] == "running" and "ended" in read_task(taskNames[1])
+    open_gate("v1.gate"), open_gate("v2.gate")
+    doneRow = wait_state(taskNames[0], "done")
+    assert doneRow["state"] in call_runner("--task-stop", taskNames[0], isRefused=True)
+    assert read_task(taskNames[0]) == doneRow and "v2" not in read_file("spare.log")
+
+
+@check_case
+def a_stop_works_without_the_keeper():
+    call_runner("--line-set", "alone", "queue")
+    open_gate("m2.gate")
+    taskNames = [put_task("alone", gatedScript, gateName, "alone.log") for gateName in ("m1", "m2")]
+    os.kill(keeper_of("m1")[0], signal.SIGKILL)
+    assert json.loads(call_runner("--task-stop", taskNames[0]))["state"] == "stopped" and not is_alive("m1.pid")
+    wait_state(taskNames[1], "done")
+
+
+@check_case
+def a_stop_leaves_the_keeper_of_another_task():
+    call_runner("--line-set", "other", "queue")
+    ## A task that settles a line starts keepers, which are its children for a moment.
+    settlingTask = put_task("other", write_script("settles", '"$@" & wait'), sys.executable, "-c", "import os, time; os.setsid(); open('../other.pid', 'w').write(str(os.getpid())); time.sleep(61)", runnerProgram, "--keep", "x", "y")
+    wait_until(lambda: os.path.exists(workFolder + "/other.pid") and read_file("other.pid"), "the keeper of another")
+    try:
+        call_runner("--task-stop", settlingTask)
+        assert is_alive("other.pid"), "the keeper of another task was ended"
+    finally:
+        subprocess.run(["kill", "-9", read_file("other.pid")], stderr=subprocess.DEVNULL)
+
+
+@check_case
+def a_stop_reads_any_list_of_processes():
+    call_runner("--line-set", "blind", "queue")
+    os.makedirs(workFolder + "/blind")
+    with open(workFolder + "/blind/ps", "w") as psFile:
+        psFile.write("#!/bin/sh\nexit 1\n")
+    os.chmod(workFolder + "/blind/ps", 0o755)
+    blindTask = subprocess.run([sys.executable, "-B", runnerProgram, "--task-put", "blind", "--", gatedScript, "i1", "blind.log"], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=dict(callEnvironment, PATH=workFolder + "/blind:" + os.environ["PATH"]), check=True).stdout.strip()
+    wait_until(lambda: os.path.exists(workFolder + "/i1.pid"), "the script")
+    ## Words of any process of the host may hold a character that ends a line for Python.
+    oddProcess = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(61)", "a\u2028b"])
+    try:
+        assert json.loads(call_runner("--task-stop", blindTask))["state"] == "stopped" and not is_alive("i1.pid")
+    finally:
+        oddProcess.kill(), oddProcess.wait()
+
+
+@check_case
+def a_stop_reaches_behind_the_first_task():
+    call_runner("--line-set", "behind", "parallel")
+    frontTask, backTask = [put_task("behind", gatedScript, gateName, "behind.log") for gateName in ("front", "back")]
+    wait_until(lambda: os.path.exists(workFolder + "/back.pid"), "the script")
+    call_runner("--line-set", "behind", "queue")
+    with open(storeFolder + "/tasks/%s/started.json" % backTask) as startFile:
+        os.kill(json.load(startFile)["session"], signal.SIGKILL)
+    assert json.loads(call_runner("--task-stop", backTask))["state"] == "stopped" and not is_alive("back.pid")
+    assert read_task(frontTask)["state"] == "running"
+    open_gate("front.gate")
+    wait_state(frontTask, "done")
+
+
+@check_case
+def a_stop_goes_on_without_its_keeper():
+    call_runner("--line-set", "taken", "queue")
+    open_gate("j2.gate")
+    ## The script ends when asked, and its child does not.
+    stoppedTask = put_task("taken", write_script("parent", 'trap "echo > ../parent.gone ; exit 1" TERM ; "$@" & wait'), sys.executable, "-c", "import os, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); open('../child.pid', 'w').write(str(os.getpid())); time.sleep(61)")
+    nextTask = put_task("taken", gatedScript, "j2", "taken.log")
+    wait_until(lambda: os.path.exists(workFolder + "/child.pid") and read_file("child.pid"), "the child")
+    with open(storeFolder + "/tasks/%s/started.json" % stoppedTask) as startFile:
+        keeperProcess = json.load(startFile)["session"]
+    stopCall = subprocess.Popen([sys.executable, "-B", runnerProgram, "--task-stop", stoppedTask], stdout=subprocess.DEVNULL, env=callEnvironment)
+    wait_until(lambda: os.path.exists(workFolder + "/parent.gone"), "the end of the script")
+    ## The call goes as well: a settling is enough to finish the stop.
+    os.kill(keeperProcess, signal.SIGKILL), stopCall.kill()
+    stopCall.wait()
+    endMoment = time.time() + 30
+    while is_alive("child.pid"):
+        assert time.time() < endMoment, "nobody finished the stop"
+        call_runner("--lines-settle")
+        assert read_task(nextTask)["state"] == "waiting" or not is_alive("child.pid"), "the next task runs beside a child of the stopped one"
+        time.sleep(0.2)
+    wait_state(stoppedTask, "stopped"), wait_state(nextTask, "done")
+
+
+@check_case
+def numbers_that_came_round_are_not_trusted():
+    call_runner("--line-set", "round", "parallel")
+    startRecords = []
+    for gateName in ("z1", "z2", "z3"):
+        taskName = put_task("round", gatedScript, gateName, "round.log")
+        wait_until(lambda: os.path.exists(workFolder + "/%s.pid" % gateName), gateName)
+        with open(storeFolder + "/tasks/%s/started.json" % taskName) as startFile:
+            startRecords.append((taskName, json.load(startFile)))
+    (oldTask, oldStart), (newTask, newStart), (bootTask, bootStart) = startRecords
+    for processNumber in (oldStart["session"], oldStart["process"], bootStart["session"]):
+        os.kill(processNumber, signal.SIGKILL)
+    ## The numbers of the old one now belong to a younger task. The script of the other lives, but its record is of another start of the host.
+    minuteAgo = time.strftime("%Y-%m-%dT%H:%M:%S.000000Z", time.gmtime(time.time() - 60))
+    for taskName, startData in ((oldTask, dict(newStart, started=minuteAgo)), (bootTask, dict(bootStart, host="another")), (newTask, dict(newStart, host="another"))):
+        with open(storeFolder + "/tasks/%s/started.json" % taskName, "w") as startFile:
+            json.dump(startData, startFile)
+    wait_until(lambda: [read_task(taskName)["state"] for taskName in (oldTask, newTask, bootTask)] == ["unknown", "running", "unknown"], "the three states")
+    ## A living keeper needs no proof of its own number.
+    assert json.loads(call_runner("--task-stop", newTask))["state"] == "stopped" and not is_alive("z2.pid")
+    open_gate("z3.gate")
+
+
+@check_case
+def old_tasks_are_removed_and_open_ones_never():
+    call_runner("--line-set", "aged", "parallel")
+    open_gate("y1.gate"), open_gate("y2.gate")
+    oldTask, youngTask = [put_task("aged", gatedScript, gateName, "aged.log") for gateName in ("y1", "y2")]
+    openTask = put_task("aged", gatedScript, "y3", "aged.log")
+    wait_state(oldTask, "done"), wait_state(youngTask, "done"), wait_state(openTask, "running")
+    os.makedirs(storeFolder + "/new/left"), os.makedirs(storeFolder + "/new/fresh")
+    longAgo = (time.time() - 30 * 3600,) * 2
+    ## A put whose input is silent for long holds its folder.
+    os.makedirs(storeFolder + "/new/silent")
+    silentHold = open(storeFolder + "/new/silent/hold", "w")
+    fcntl.flock(silentHold, fcntl.LOCK_EX)
+    for agedPath in ("/new/silent", "/tasks/%s/end.json" % oldTask, "/tasks/%s/started.json" % openTask, "/tasks/%s/task.json" % openTask, "/tasks/" + openTask, "/new/left"):
+        os.utime(storeFolder + agedPath, longAgo)
+    call_runner("--tasks-remove", "29")
+    leftTasks = os.listdir(storeFolder + "/tasks")
+    assert oldTask not in leftTasks and youngTask in leftTasks and openTask in leftTasks, leftTasks
+    assert sorted(os.listdir(storeFolder + "/new")) == ["fresh", "silent"]
+    silentHold.close()
+    os.rmdir(storeFolder + "/new/fresh"), os.unlink(storeFolder + "/new/silent/hold"), os.rmdir(storeFolder + "/new/silent")
+    ## A put holds its folder for as long as its input comes.
+    slowPut = subprocess.Popen([sys.executable, "-B", runnerProgram, "--task-put", "aged", "--", gatedScript, "y1", "aged.log"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=callEnvironment)
+    wait_until(lambda: os.path.exists(storeFolder + "/new/%s/input" % "".join(os.listdir(storeFolder + "/new"))), "the slow put")
+    slowPath = storeFolder + "/new/" + os.listdir(storeFolder + "/new")[0]
+    os.utime(slowPath, longAgo), os.utime(slowPath + "/input", longAgo)
+    call_runner("--tasks-remove", "29")
+    wait_state(slowPut.communicate()[0].decode().strip(), "done")
+    ## A task that goes while the list is read is left out of it.
+    youngPath = storeFolder + "/tasks/" + youngTask
+    os.rename(youngPath + "/task.json", youngPath + "/gone")
+    assert youngTask not in call_runner("--task-list")
+    os.rename(youngPath + "/gone", youngPath + "/task.json")
+    open_gate("y3.gate")
+    wait_state(openTask, "done")
+
+
 @check_case
 def wrong_words_are_refused():
     call_runner("--line-set", "strict", "queue")
     quietScript = write_script("quiet", "")
     for refusedWords in (("--line-set", "../up", "queue"), ("--line-set", ".hidden", "queue"), ("--line-set", "strict", "sideways"), ("--line-set", "strict", "queue", "-1"), ("--line-set", "strict", "one-at-time", "2"),
         ("--task-put", "absent", "--", quietScript), ("--task-put", "strict", "--fact", "state=done", "--", quietScript), ("--task-put", "strict", "--"), ("--task-put", "strict", "quiet"),
-        ("--task-read", "../../lines"), ("--task-read", "action-absent"), ("--task-output", "action-absent", "0")):
+        ("--task-read", "../../lines"), ("--task-read", "action-absent"), ("--task-output", "action-absent", "0"),
+        ("--task-stop", "action-absent"), ("--tasks-remove", "soon"), ("--tasks-remove", "0")):
         assert call_runner(*refusedWords, isRefused=True), refusedWords
     assert read_line("strict")["way"] == "queue"
 

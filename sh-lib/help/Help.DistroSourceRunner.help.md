@@ -5,6 +5,8 @@
 📘 syntax: DistroSourceRunner.fn.sh --task-list
 📘 syntax: DistroSourceRunner.fn.sh --task-read <task>
 📘 syntax: DistroSourceRunner.fn.sh --task-output <task> <position>
+📘 syntax: DistroSourceRunner.fn.sh --task-stop <task> [<reason>]
+📘 syntax: DistroSourceRunner.fn.sh --tasks-remove <hours>
 📘 syntax: DistroSourceRunner.fn.sh [--help]
 
 ##  Summary:
@@ -52,6 +54,20 @@
 			Prints the output from that byte as JSON: the text, the next position, and
 			whether more may come. Output and errors are one stream.
 
+		--task-stop <task> [<reason>]
+			Stops a task and prints its record. One that waits never starts. Of one at work,
+			the script and everything it started are asked to end, and killed after 10 seconds.
+			The next task of the line starts when none of them is left. The stop goes on when
+			its caller is killed. Where the keeper of the task is killed too, the next call that
+			settles the line finishes the stop. A task that has ended is refused.
+			Not found is a process that left the session of the task and whose parent is gone.
+			A process of another account is waited for, never killed.
+
+		--tasks-remove <hours>
+			Removes the tasks that ended longer ago than that, with their output. A task that
+			has not ended is never removed. What killed calls left half made goes too, after a
+			day at least. Nothing calls this by itself.
+
 		--help
 			Prints command help and exits.
 
@@ -80,3 +96,6 @@
 
 		# Read its output from the start
 		`DistroSourceRunner.fn.sh --task-output action-20260101T000000Z-0a1b2c3d 0`
+
+		# Remove what ended more than a week ago
+		`DistroSourceRunner.fn.sh --tasks-remove 168`

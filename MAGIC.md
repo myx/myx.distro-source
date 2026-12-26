@@ -98,6 +98,9 @@ Content moved to "A credential-class provides value reaches the index whole", be
 - The state of a task is read from what is there, and never kept. An end that is written decides. Then the lock of the keeper, then the process of the script by its number and its session.
 - Only the holder of the lock of a line starts a keeper, and only for a task that nobody holds. Without that rule a line and a keeper can wait for each other for good.
 - The process that becomes the script writes `started.json` itself, before it becomes it. A kill before that leaves the task waiting, and it is started again. A kill after it never runs the script twice.
+- A stop is a file, `stop.json`, that the keeper looks for. Nobody signals the number of a keeper that is only on record. A stop whose keeper is gone reads as running, and a settling starts another keeper for it.
+- A number on record counts only in the same run of the host or its container, which `started.json` names. The clock is no proof of that: it can be set.
+- A failed list of processes is never an empty one: the stop tries again, and a reader says running.
 - `--task-put` runs any script its caller names. Whoever serves people calls it only for declared actions.
 - `sh-test/SourceRunnerCheck.test.sh` is its check.
 

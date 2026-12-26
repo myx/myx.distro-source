@@ -13,14 +13,19 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
+import time
 
 LINE_WAYS = ("parallel", "one-at-time", "queue", "queue-latest")
 FACT_NAMES = ("name", "action", "project", "revision", "trigger", "change", "matched", "by", "group", "account")
 ## Every script gets these and no more: a task of a queue is started by the one before it, and a caller may hold secrets.
 KEPT_SETTINGS = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "MMDAPP", "MDLT_ORIGIN")
 PIECE_BYTES = 65536
+STOP_SECONDS = 10
+## The runner's own calls of base tools never depend on the PATH of who put the task.
+TOOL_SETTINGS = {"PATH": "/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL": "C"}
 
 
 class RunnerRefusal(Exception):
@@ -74,6 +79,42 @@ def write_end(taskPath, endState, **endFacts):
     write_record(taskPath + "/end.json", dict(endFacts, state=endState, ended=moment_now()), isOnce=True)
 
 
+def read_host():
+    """What names this run of the host, or of its container: process numbers mean nothing in another one."""
+    try:
+        with open("/proc/sys/kernel/random/boot_id") as bootFile, open("/proc/1/stat") as firstFile:
+            ## A container that began again has the boot of its host, and another start of process 1: field 22, counted behind the name in brackets.
+            return "%s %s" % (bootFile.read().strip(), firstFile.read().rpartition(")")[2].split()[19])
+    except FileNotFoundError:
+        ## Darwin has the first, FreeBSD the second.
+        return subprocess.run(["sysctl", "-in", "kern.bootsessionuuid", "kern.boot_id"], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=TOOL_SETTINGS, check=True).stdout.strip()
+
+
+def read_processes(startData):
+    """The processes that are now, without this one and without the dead: their sessions, the children of each, and whether the numbers of a start are still its own."""
+    processSessions, childNumbers, firstAge = {}, {}, None
+    taskAge = (datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.strptime(startData["started"] + "+0000", "%Y-%m-%dT%H:%M:%S.%fZ%z")).total_seconds()
+    ## Split at the newline alone: the words of any process may hold what else ends a line for Python.
+    for processLine in subprocess.run(["ps", "-axww", "-o", "pid=", "-o", "ppid=", "-o", "stat=", "-o", "etime=", "-o", "args="], stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", env=TOOL_SETTINGS, check=True).stdout.split("\n")[:-1]:
+        numberText, parentText, processState, ageText, processWords = (processLine.split(None, 4) + [""])[:5]
+        processNumber = int(numberText)
+        if processState.startswith("Z") or processNumber == os.getpid():
+            continue
+        if processNumber == startData["session"] and re.fullmatch("([0-9]+-)?[0-9:]+", ageText):
+            dayText, dashSign, clockText = ageText.rpartition("-")
+            firstAge = int(dayText or 0) * 86400 + sum(int(clockPart) * 60 ** clockPlace for clockPlace, clockPart in enumerate(reversed(clockText.split(":"))))
+        try:
+            processSessions[processNumber] = os.getsid(processNumber)
+        except OSError:
+            continue
+        ## A keeper is the child of whoever settled the line, and belongs to a task of its own.
+        if " --keep " not in processWords or os.path.basename(__file__) not in processWords:
+            childNumbers.setdefault(int(parentText), []).append(processNumber)
+    ## A keeper knows its own session. Else the first process of the session is gone, or on its way out: a younger one means that the number came round. Ages are whole seconds.
+    isOwn = startData["session"] == os.getpid() or startData.get("host") == read_host() and (firstAge is None or firstAge + 2 >= taskAge)
+    return processSessions, childNumbers, isOwn
+
+
 def read_state(taskPath):
     """What the files of a task say now: its state, and the facts of its start and its end."""
     ## The lock is asked before the files are read: whatever a keeper wrote before it went is then seen.
@@ -89,20 +130,32 @@ def read_state(taskPath):
     startFacts = {"started": startData["started"]} if startData else {}
     if endData is not None:
         return {**startFacts, "state": "unknown", "reason": "how it ended cannot be read", **endData} if not endData else {**startFacts, **endData}
+    stopData = read_record(taskPath + "/stop.json")
     if startData and not isAtWork:
-        try:
-            isAtWork = os.getsid(startData["process"]) == startData["session"]
-        except ProcessLookupError:
-            pass
+        ## A stop that lost its keeper is at work until another one ended what is left.
+        isAtWork = stopData is not None
+        if not isAtWork:
+            try:
+                processSessions, childNumbers, isOwn = read_processes(startData)
+                isAtWork = isOwn and processSessions.get(startData["process"]) == startData["session"]
+            except (OSError, subprocess.SubprocessError, ValueError):
+                ## Nobody can tell, so nothing is started beside it.
+                isAtWork = True
     if isAtWork:
         return dict(startFacts, state="running")
     if startData is None:
-        return {"state": "waiting"}
+        return {"state": "waiting"} if stopData is None else dict(stopData, state="stopped")
+    ## A task that began and ended while this was read has its end by now.
+    endData = read_record(taskPath + "/end.json")
+    if endData:
+        return {**startFacts, **endData}
     return dict(startFacts, state="unknown", reason="its processes are gone, and none wrote how it ended")
 
 
 def read_task(taskPath):
     taskData = read_record(taskPath + "/task.json")
+    if taskData is None:
+        raise FileNotFoundError(taskPath)
     return {"id": os.path.basename(taskPath), **{factName: factValue for factName, factValue in taskData.items() if factName not in ("words", "settings")}, **read_state(taskPath)}
 
 
@@ -129,8 +182,8 @@ class LineChange:
             taskPath = "tasks/" + entryName.partition(".")[2]
             ## An entry is written before its task, so a put that was killed between the two leaves one without a task.
             taskState = read_state(taskPath) if os.path.isdir(taskPath) else {"state": "stopped"}
-            if taskState["state"] == "unknown":
-                write_end(taskPath, "unknown", reason=taskState["reason"])
+            if taskState["state"] in ("unknown", "stopped") and "ended" not in taskState and os.path.isdir(taskPath):
+                write_end(taskPath, taskState["state"], reason=taskState.get("reason", ""))
             if taskState["state"] in ("waiting", "running"):
                 yield taskPath, taskState["state"]
             else:
@@ -145,31 +198,87 @@ class LineChange:
         for taskPath, taskState in self.read_entries():
             if taskState == "waiting":
                 start_keeper(self.lineData["name"], taskPath)
+            elif os.path.exists(taskPath + "/stop.json"):
+                start_keeper(self.lineData["name"], taskPath, lockFlag=fcntl.LOCK_NB)
             if self.lineData["way"] != "parallel" and read_state(taskPath)["state"] in ("waiting", "running"):
                 return
 
 
-def start_keeper(lineName, taskPath):
-    """Starts the keeper of a task with the lock of the task handed over. A keeper killed before the script began leaves the task waiting."""
+def start_keeper(lineName, taskPath, lockFlag=0):
+    """Starts the keeper of a task with the lock of the task handed over. A keeper killed before the script began leaves the task waiting.
+    With LOCK_NB it takes over a stop, and only where no keeper lives."""
     with open(taskPath + "/hold", "w") as holdFile:
-        fcntl.flock(holdFile, fcntl.LOCK_EX)
         try:
+            fcntl.flock(holdFile, fcntl.LOCK_EX | lockFlag)
             subprocess.Popen([sys.executable, "-B", os.path.abspath(__file__), "--keep", lineName, taskPath], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=[holdFile.fileno()], start_new_session=True)
         except OSError as startError:
-            write_end(taskPath, "failed", reason="could not start: %s" % startError)
+            ## A stop is left for the next settling: an end would free the line beside what is still at work.
+            if not lockFlag:
+                write_end(taskPath, "failed", reason="could not start: %s" % startError)
+
+
+def end_processes(startData):
+    """Ends every process of the session of a start and all they started, but not the caller. Each is asked once, and killed after STOP_SECONDS."""
+    killMoment = time.monotonic() + STOP_SECONDS
+    ## Process number and its session: a number that came round to another process is not signalled.
+    foundSessions = {}
+    emptyScans = 0
+    ## Twice, since a process may start another between the list and the look at its session.
+    while emptyScans < 2:
+        time.sleep(0.1)
+        try:
+            processSessions, childNumbers, isOwn = read_processes(startData)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            ## No list is not an empty list.
+            continue
+        ## What was found stays found: a child that left the session has no parent to be found by once that is gone.
+        openNumbers = [processNumber for processNumber, processSession in processSessions.items() if isOwn and processSession == startData["session"] or processSession == foundSessions.get(processNumber)]
+        leftSessions = {}
+        while openNumbers:
+            processNumber = openNumbers.pop()
+            if processNumber not in leftSessions:
+                leftSessions[processNumber] = processSessions[processNumber]
+                openNumbers.extend(childNumbers.get(processNumber, []))
+        emptyScans = 0 if leftSessions else emptyScans + 1
+        isLate = time.monotonic() > killMoment
+        for processNumber in leftSessions:
+            if isLate or processNumber not in foundSessions:
+                try:
+                    os.kill(processNumber, signal.SIGKILL if isLate else signal.SIGTERM)
+                except (ProcessLookupError, PermissionError):
+                    ## One of another account is waited for: the next task never starts beside it.
+                    pass
+        foundSessions = leftSessions
 
 
 def keep_task(lineName, taskPath):
     ## The process that becomes the script writes its own number, so a script never runs unknown to the store.
     def write_start():
-        write_record(taskPath + "/started.json", {"started": moment_now(), "process": os.getpid(), "session": os.getsid(0)}, isOnce=True)
+        write_record(taskPath + "/started.json", {"started": moment_now(), "process": os.getpid(), "session": os.getsid(0), "host": hostName}, isOnce=True)
         os.chdir(os.environ["MMDAPP"])
 
+    exitStatus = None
     try:
-        taskData = read_record(taskPath + "/task.json")
-        with open(taskPath + "/input", "rb") as inputFile, open(taskPath + "/output", "ab") as outputFile:
-            exitStatus = subprocess.Popen(taskData["words"], stdin=inputFile, stdout=outputFile, stderr=subprocess.STDOUT, env=dict(taskData["settings"], MDCI_TASK=taskData["id"]), preexec_fn=write_start).wait()
-        write_end(taskPath, "failed" if exitStatus else "done", status=exitStatus if exitStatus >= 0 else 128 - exitStatus)
+        ## With a stop there already, it was stopped before it began or lost its keeper: nothing is run.
+        if not os.path.exists(taskPath + "/stop.json"):
+            hostName = read_host()
+            taskData = read_record(taskPath + "/task.json")
+            with open(taskPath + "/input", "rb") as inputFile, open(taskPath + "/output", "ab") as outputFile:
+                scriptProcess = subprocess.Popen(taskData["words"], stdin=inputFile, stdout=outputFile, stderr=subprocess.STDOUT, env=dict(taskData["settings"], MDCI_TASK=taskData["id"]), preexec_fn=write_start)
+            ## The keeper looks for the stop itself, so nobody signals a number that is only on record, and a stop outlives its caller.
+            while exitStatus is None and not os.path.exists(taskPath + "/stop.json"):
+                try:
+                    exitStatus = scriptProcess.wait(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    pass
+        stopData = read_record(taskPath + "/stop.json")
+        if stopData is None:
+            write_end(taskPath, "failed" if exitStatus else "done", status=exitStatus if exitStatus >= 0 else 128 - exitStatus)
+        else:
+            startData = read_record(taskPath + "/started.json")
+            if startData:
+                end_processes(startData)
+            write_end(taskPath, "stopped", **stopData)
     except Exception as startError:
         write_end(taskPath, "failed", reason="could not start: %s: %s" % (type(startError).__name__, startError))
     with LineChange(lineName) as lineChange:
@@ -219,11 +328,11 @@ def put_task(lineName, *putWords):
     newPath = "new/" + taskName
     os.makedirs(newPath)
     try:
-        ## The input may come slowly, so it is taken before the lock of the line.
-        with open(newPath + "/input", "wb") as inputFile:
+        ## The input may come slowly, so it is taken before the lock of the line. The hold tells the removal that somebody is here.
+        with open(newPath + "/hold", "x") as holdFile, open(newPath + "/input", "wb") as inputFile:
+            fcntl.flock(holdFile, fcntl.LOCK_EX)
             shutil.copyfileobj(sys.stdin.buffer, inputFile)
-        for emptyName in ("output", "hold"):
-            open("%s/%s" % (newPath, emptyName), "x").close()
+            open(newPath + "/output", "x").close()
         with lineChange:
             lineChange.settle_line()
             if lineChange.lineData["way"] == "one-at-time":
@@ -243,7 +352,14 @@ def put_task(lineName, *putWords):
 
 
 def list_tasks():
-    print(json.dumps([read_task("tasks/" + taskName) for taskName in sorted(os.listdir("tasks"))], ensure_ascii=False))
+    taskRows = []
+    for taskName in sorted(os.listdir("tasks")):
+        try:
+            taskRows.append(read_task("tasks/" + taskName))
+        except FileNotFoundError:
+            ## removed while the list was read
+            pass
+    print(json.dumps(taskRows, ensure_ascii=False))
 
 
 def show_task(taskName):
@@ -272,9 +388,63 @@ def settle_lines():
             lineChange.settle_line()
 
 
+def stop_task(taskName, stopReason="stopped"):
+    taskPath = task_folder(taskName)
+    lineName = read_record(taskPath + "/task.json").get("line", "")
+    with LineChange(lineName) as lineChange:
+        stateName = read_state(taskPath)["state"]
+        if stateName not in ("waiting", "running"):
+            raise RunnerRefusal("the task has ended: it is %s" % stateName)
+        write_record(taskPath + "/stop.json", {"reason": stopReason}, isOnce=True)
+        ## Nobody starts it under this lock, and the walk of the line may end before it.
+        if stateName == "waiting":
+            write_end(taskPath, "stopped", reason=stopReason)
+    ## The keeper ends it, and another takes the place of one that is gone. After the end the settling starts the next task.
+    isRunning = True
+    while isRunning:
+        with LineChange(lineName) as lineChange:
+            isRunning = read_state(taskPath)["state"] == "running"
+            if isRunning:
+                start_keeper(lineName, taskPath, lockFlag=fcntl.LOCK_NB)
+            lineChange.settle_line()
+        time.sleep(0.2 if isRunning else 0)
+    show_task(taskName)
+
+
+def remove_tasks(hoursText):
+    if not re.fullmatch("[1-9][0-9]{0,5}", hoursText):
+        raise RunnerRefusal("the age is a number of hours, 1 or more: %s" % hoursText)
+    ## One removal at a time.
+    fcntl.flock(os.open("new", os.O_RDONLY), fcntl.LOCK_EX)
+    ## Writes the ends that are owed, and takes ended tasks out of their lines.
+    settle_lines()
+    oldestMoment = time.time() - int(hoursText) * 3600
+    for taskName in os.listdir("tasks"):
+        try:
+            isOld = os.path.getmtime("tasks/%s/end.json" % taskName) < oldestMoment
+        except FileNotFoundError:
+            continue
+        if isOld:
+            ## Out of the list in one step, so nobody reads half a task.
+            os.rename("tasks/" + taskName, "new/" + taskName)
+            shutil.rmtree("new/" + taskName)
+    ## What killed calls left half made. The day covers a put before and after it holds its folder.
+    leftMoment = min(oldestMoment, time.time() - 24 * 3600)
+    for leftName in os.listdir("new"):
+        try:
+            if os.path.getmtime("new/" + leftName) < leftMoment:
+                with open("new/%s/hold" % leftName, "a") as holdFile:
+                    fcntl.flock(holdFile, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    shutil.rmtree("new/" + leftName)
+        except (BlockingIOError, FileNotFoundError):
+            ## somebody is here, or was and went on
+            pass
+
+
 RUNNER_OPERATIONS = {
     "--line-set": (set_line, 2, 3), "--line-list": (list_lines, 0, 0), "--lines-settle": (settle_lines, 0, 0),
     "--task-put": (put_task, 2, None), "--task-list": (list_tasks, 0, 0), "--task-read": (show_task, 1, 1), "--task-output": (show_output, 2, 2),
+    "--task-stop": (stop_task, 1, 2), "--tasks-remove": (remove_tasks, 1, 1),
     "--keep": (keep_task, 2, 2),
 }
 

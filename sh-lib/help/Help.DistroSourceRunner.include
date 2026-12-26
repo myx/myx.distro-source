@@ -5,6 +5,8 @@ echo "📘 syntax: DistroSourceRunner.fn.sh --task-put <line> [--fact <name>=<va
 echo "📘 syntax: DistroSourceRunner.fn.sh --task-list" >&2
 echo "📘 syntax: DistroSourceRunner.fn.sh --task-read <task>" >&2
 echo "📘 syntax: DistroSourceRunner.fn.sh --task-output <task> <position>" >&2
+echo "📘 syntax: DistroSourceRunner.fn.sh --task-stop <task> [<reason>]" >&2
+echo "📘 syntax: DistroSourceRunner.fn.sh --tasks-remove <hours>" >&2
 echo "📘 syntax: DistroSourceRunner.fn.sh [--help]" >&2
 if [ "$1" = "--help" ]; then
 	myx.common lib/catMarkdown "$MDLT_ORIGIN/myx/myx.distro-source/sh-lib/help/Help.DistroSourceRunner.help.md" >&2
