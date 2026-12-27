@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# ^^^ for syntax checking in the editor only
+
+# echoes none/all matching deploy source folders or files
+# arguments: --path/--file declaredAt sourceName sourcePath <extraArguments>
+# output: declaredAt sourceName sourcePath <extraArguments>
+DistroSourceCheckSourcePath(){
+	local MDSC_CMD='DistroSourceCheckSourcePath'
+	[ -z "$MDSC_DETAIL" ] || echo "> $MDSC_CMD $(printf '%q ' "$@")" >&2
+
+	local MDSC_PRJ_NAME="${MDSC_PRJ_NAME:-}"
+
+	while true ; do	
+		case "$1" in
+			--project)
+				MDSC_PRJ_NAME="$2" ; shift 2 ; continue ;;
+			--path)
+				shift ;	local check="-d" ; continue ;;
+			--file)
+				shift ;	local check="-f" ; continue ;;
+			*)
+				break ;;
+		esac
+	done
+
+	if [ -z "$MDSC_PRJ_NAME" ] ; then
+		echo "$MDSC_CMD: ⛔ ERROR: project is not selected!" >&2
+		set +e ; return 1
+	fi
+	
+	local declaredAt="$1" sourceName="$2" sourcePath="$3"
+	shift 3
+
+	if [ -z "$sourceName" ] ; then
+		echo "$MDSC_CMD: ⛔ ERROR: arguments missing" >&2
+		set +e ; return 1
+	fi
+
+	set -e
+
+	local checkProject commandOutput
+
+	if [ "$sourceName" = "*" ] || [ "$sourceName" = "**" ] ; then
+		commandOutput="$(
+			while read -r checkProject ; do
+				[ full != "$MDSC_DETAIL" ] || echo ">> $MDSC_CMD check wildcard path: " $check "$MDSC_SOURCE/$checkProject/$sourcePath" >&2
+				if [ $check "$MDSC_SOURCE/$checkProject/$sourcePath" ] ; then
+					if [ "$sourceName" = "**" ] || grep -q -x "$declaredAt" <( 
+						DistroSystemContext --project-index-sequence "$checkProject"  awk '!x[$2]++ { print $2 ; }' 
+					) ; then
+						echo "$declaredAt" "$checkProject" "$sourcePath" "$@"
+					fi
+				fi
+			done < <( DistroSystemContext --project-index-sequence "$MDSC_PRJ_NAME" awk '!x[$2]++ { print $2 ; }' )
+		)"
+	
+		if [ -n "${commandOutput:0:1}" ] ; then
+			echo "$commandOutput"
+			return 0
+		fi
+		
+		echo "$MDSC_CMD: 🙋 WARNING: wild-card path is not found: $declaredAt:$sourceName:$sourcePath" >&2
+		set +e ; return 1
+	fi
+	
+	if [ "$sourceName" = "." ] ; then
+		sourceName="$declaredAt"
+	fi
+	
+	if [ $check "$MDSC_SOURCE/$sourceName/$sourcePath" ] ; then
+		[ full != "$MDSC_DETAIL" ] || echo ">> $MDSC_CMD found exact path: " $check "$MDSC_SOURCE/$sourceName/$sourcePath" >&2
+		echo "$declaredAt" "$sourceName" "$sourcePath" "$@"
+		return 0
+	fi
+
+	commandOutput="$(
+		DistroSystemContext --index-provides \
+		grep " $sourceName$" \
+		| awk '$1 && !seen[$1]++ { print $1; }' \
+		| while read -r checkProject ; do
+			[ full != "$MDSC_DETAIL" ] || echo ">> $MDSC_CMD check exact path: " $check "$MDSC_SOURCE/$checkProject/$sourcePath" >&2
+			if [ $check "$MDSC_SOURCE/$checkProject/$sourcePath" ] ; then
+				[ full != "$MDSC_DETAIL" ] || echo ">> $MDSC_CMD found exact path in a loop: " $check "$MDSC_SOURCE/$checkProject/$sourcePath" >&2
+				echo "$declaredAt" "$checkProject" "$sourcePath" "$@"
+			fi
+		done
+	)"
+	
+	if [ -n "${commandOutput:0:1}" ] ; then
+		echo "$commandOutput"
+		return 0
+	fi
+	
+	echo "$MDSC_CMD: 🙋 WARNING: explicitly declared path is not found: $declaredAt:$sourceName:$sourcePath" >&2
+	set +e ; return 1
+}

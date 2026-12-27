@@ -128,3 +128,12 @@ Audience: whoever designs MDCI's change hooks.
 **Not done**
 
 - No `myx.distro-*` tool runs a hook. `ListDistroDeclares.fn.sh` only lists the declarations.
+
+## Project settings are read in one place
+
+
+- `sh-lib/DistroSource.ProjectContextVariables.include` is the one reader of `context-variable:` lines, for the `image-prepare` and the `image-install` stage. `myx.distro-deploy` calls it too: deploy requires source, so the reader lives here.
+- A builder reads one setting of a project with `DistroSourceProjectSetting <project> <setting>` of `sh-lib/lib.distro-source.include`. The nearest project wins, and a setting that nobody sets is named on stderr with status 1.
+- The reader prints `export NAME=value` with the value quoted by `%q`. A consumer evaluates the line and never strips its quotes.
+- A value in `project.inf` holds no spaces. A value with spaces, quotes or line breaks comes from a file, with the `import` operation.
+- `sh-lib/DistroSource.CheckSourcePath.include` resolves the source paths that the prepare and install directives name, for both packages.
