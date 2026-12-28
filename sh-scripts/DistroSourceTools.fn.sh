@@ -76,25 +76,22 @@ DistroSourceTools(){
 			--register-repository-root|--register-namespace-root)
 				local repositoryName="$2"
 				local repositoryHref="$3"
-				if [ -z "$repositoryName" ] ; then
-					echo "$MDSC_CMD: ⛔ ERROR: repository root name expected: $@" >&2
-					set +e ; return 1
-				fi
-				if [ -z "$repositoryHref" ] ; then
-					echo "$MDSC_CMD: ⛔ ERROR: repository root href expected: $@" >&2
-					set +e ; return 1
-				fi
+				## An option in the place of an argument is the argument missing.
+				case "$repositoryName" in
+					''|-*)
+						echo "$MDSC_CMD: ⛔ ERROR: repository root name expected: $@" >&2
+						set +e ; return 1
+					;;
+				esac
+				case "$repositoryHref" in
+					--not-set) ;;
+					''|-*)
+						echo "$MDSC_CMD: ⛔ ERROR: repository root href expected: $@" >&2
+						set +e ; return 1
+					;;
+				esac
 
 				shift 3
-
-				if [ "$1" = "--batch" ] ; then
-					shift
-					local partOfBatch="false"
-				fi
-				if [ -n "$1" ] ; then
-					echo "$MDSC_CMD: ⛔ ERROR: no options allowed after --register-namespace-root <namespace-root-name> <repo-href> option ($MDSC_OPTION, $@)" >&2
-					set +e ; return 1
-				fi
 
 				local repositoryInf="$(
 					printf \
@@ -126,24 +123,25 @@ DistroSourceTools(){
 					changed=true
 				fi
 
-				[ -z "$changed" ] || [ -n "$partOfBatch" ] || DistroSourceTools --make-code-workspace --quiet
+				## --batch after an operation leaves the workspace file to the caller.
+				if [ "$1" = "--batch" ] ; then
+					shift
+				elif [ -n "$changed" ] ; then
+					DistroSourceTools --make-code-workspace --quiet
+				fi
 
-				return 0
+				continue
 			;;
 			--unregister-repository-root|--unregister-namespace-root)
 				local repositoryName="$2"
-				if [ -z "$repositoryName" ] ; then
-					echo "$MDSC_CMD: ⛔ ERROR: repository root name expected: $@" >&2
-					set +e ; return 1
-				fi
+				case "$repositoryName" in
+					''|-*)
+						echo "$MDSC_CMD: ⛔ ERROR: repository root name expected: $@" >&2
+						set +e ; return 1
+					;;
+				esac
 
 				shift 2
-
-				local partOfBatch=""
-				if [ "$1" = "--batch" ] ; then
-					shift
-					partOfBatch="false"
-				fi
 
 				local changed=""
 
@@ -152,6 +150,7 @@ DistroSourceTools(){
 
 				[ -f "$repositoryRoot" ] || [ -f "$repositoryFile" ] || {
 					echo "🙋 WARNING: $MDSC_CMD: repository root $repositoryName is unknown." >&2
+					[ "$1" != "--batch" ] || shift
 					continue
 				}
 
@@ -166,7 +165,11 @@ DistroSourceTools(){
 					echo "> $MDSC_CMD: --unregister-namespace-root: ${repositoryFile#$MMDAPP/} deleted." >&2
 				fi
 
-				[ -n "$partOfBatch" ] || DistroSourceTools --make-code-workspace --quiet
+				if [ "$1" = "--batch" ] ; then
+					shift
+				else
+					DistroSourceTools --make-code-workspace --quiet
+				fi
 
 				continue
 			;;

@@ -19,14 +19,15 @@
 		--register-namespace-root <namespace-root-name> <distro-fetch-url>|--not-set
 			Registers the distro root namespace by (re-)creating corresponding directory
 			in sources root and (re-)creating the `repository.inf` file. This is required
-			for projects being pulled into that root to be treated as projects and exits.
+			for projects being pulled into that root to be treated as projects. The next
+			operation of the same call runs after it.
 
 		--unregister-repository-root <namespace-root-name>
 		--unregister-namespace-root <namespace-root-name>
 			Drops root namespace registration, removing root config from internal store 
 			and removing `repository.inf` file from source tree. After that, source directories
 			that are not under any registered namespace roots are ignored in source build 
-			processes and exits.
+			processes. The next operation of the same call runs after it.
 
 		--register-repository-roots <namespace-root-name> [<namespace-root-name>...]
 		--register-namespace-roots <namespace-root-name> [<namespace-root-name>...]
