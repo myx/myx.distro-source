@@ -76,7 +76,6 @@ DistroSourceTools(){
 			--register-repository-root|--register-namespace-root)
 				local repositoryName="$2"
 				local repositoryHref="$3"
-				## An option in the place of an argument is the argument missing.
 				case "$repositoryName" in
 					''|-*)
 						echo "$MDSC_CMD: ⛔ ERROR: repository root name expected: $@" >&2
@@ -92,6 +91,12 @@ DistroSourceTools(){
 				esac
 
 				shift 3
+
+				local partOfBatch=""
+				if [ "$1" = "--batch" ] ; then
+					shift
+					partOfBatch="false"
+				fi
 
 				local repositoryInf="$(
 					printf \
@@ -123,12 +128,7 @@ DistroSourceTools(){
 					changed=true
 				fi
 
-				## --batch after an operation leaves the workspace file to the caller.
-				if [ "$1" = "--batch" ] ; then
-					shift
-				elif [ -n "$changed" ] ; then
-					DistroSourceTools --make-code-workspace --quiet
-				fi
+				[ -z "$changed" ] || [ -n "$partOfBatch" ] || DistroSourceTools --make-code-workspace --quiet
 
 				continue
 			;;
@@ -143,6 +143,12 @@ DistroSourceTools(){
 
 				shift 2
 
+				local partOfBatch=""
+				if [ "$1" = "--batch" ] ; then
+					shift
+					partOfBatch="false"
+				fi
+
 				local changed=""
 
 				local repositoryRoot="$MMDAPP/.local/roots/$repositoryName.distro-namespace"
@@ -150,7 +156,6 @@ DistroSourceTools(){
 
 				[ -f "$repositoryRoot" ] || [ -f "$repositoryFile" ] || {
 					echo "🙋 WARNING: $MDSC_CMD: repository root $repositoryName is unknown." >&2
-					[ "$1" != "--batch" ] || shift
 					continue
 				}
 
@@ -165,11 +170,7 @@ DistroSourceTools(){
 					echo "> $MDSC_CMD: --unregister-namespace-root: ${repositoryFile#$MMDAPP/} deleted." >&2
 				fi
 
-				if [ "$1" = "--batch" ] ; then
-					shift
-				else
-					DistroSourceTools --make-code-workspace --quiet
-				fi
+				[ -n "$partOfBatch" ] || DistroSourceTools --make-code-workspace --quiet
 
 				continue
 			;;
