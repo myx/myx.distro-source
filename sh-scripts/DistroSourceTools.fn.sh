@@ -139,9 +139,10 @@ DistroSourceTools(){
 
 				shift 2
 
+				local partOfBatch=""
 				if [ "$1" = "--batch" ] ; then
 					shift
-					local partOfBatch="false"
+					partOfBatch="false"
 				fi
 
 				local changed=""
@@ -181,6 +182,9 @@ DistroSourceTools(){
 			--help|--help-syntax)
 				. "$MDLT_ORIGIN/myx/myx.distro-source/sh-lib/help/Help.DistroSourceTools.include"
 				return 0
+			;;
+			'')
+				break
 			;;
 			*)
 				echo "$MDSC_CMD: ⛔ ERROR: invalid option: $1" >&2
