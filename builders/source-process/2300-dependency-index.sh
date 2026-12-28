@@ -1,67 +1,23 @@
-
-Require DistroSourceCommand
+## Builds the dependency index of the output tier: the order every project is built and installed in.
+## Java builds it only where the Java path is chosen and javac is there, as in the stage runners. Otherwise the awk parsers do.
 
 PrepareBuildDependencyIndex(){
-	# Require CompileCachedJavaProject
-	# CompileCachedJavaProject myx/myx.distro-deploy
-	
-	if false ; then
-	
-	##
-	## temp? fix - java runtime compile doesn't work 
-	##
-	echo "Making java distro classes..." >&2
-	
-	local projectList="myx/myx.distro-source myx/myx.distro-deploy"
-	local javaClassPath= javaSourcePath=
-	local projectName projectClasses projectSources
-	for projectName in $projectList ; do
-		projectClasses="$MMDAPP/.local/output-cache/$projectName/java"
-		projectSources="$MMDAPP/.local/source-cache/sources/$projectName/java"
-		javaClassPath="$projectClasses:$javaClassPath"
-		javaSourcePath="$projectSources:$javaSourcePath"
-	done
-
-	for projectName in $projectList ; do
-		local projectClasses="$MMDAPP/.local/output-cache/$projectName/java"
-		local projectSources="$MMDAPP/.local/source-cache/sources/$projectName/java"
-		local projectQueue="$( find "$projectSources" -type f -name '*.java' | sed 's|$projectSources||g' )"
-		if [ -n "${projectQueue:0:1}" ] ; then
-			local checkSourceFile checkClassFile
-			local sourceFilesQueue="$( \
-				echo "$projectQueue" \
-				| while read -r checkSourceFile ; do
-					checkClassFile="$projectClasses${checkSourceFile%'.java'}.class"
-					if [ ! -f "$checkClassFile" ] || [ "$checkSourceFile" -nt "$checkClassFile" ] ; then
-						printf "$checkSourceFile "
-					fi
-				done
-			)" 
-			if [ -n "$sourceFilesQueue" ] ; then
-				echo "Compiling: $projectName..." >&2
-				javac -nowarn -d "$projectClasses" -classpath "$javaClassPath" -sourcepath "$javaSourcePath" -g -parameters $sourceFilesQueue || :
-				echo "javac -nowarn -d "$projectClasses" -classpath "$javaClassPath" -sourcepath "$javaSourcePath" -g -parameters $sourceFilesQueue 2> /dev/null || :"
-				echo "Done compiling: $projectName." >&2
-			fi
-		fi
-	done
-
-	echo "Done making java distro classes." >&2
-	##
-	## /end
-	##
-	
+	if [ javac = "${MDSC_JAVAC:-}" ] && command -v javac >/dev/null 2>&1 ; then
+		Require DistroSourceCommand
+		## in a subshell: the Java launcher switches the shell to stop on the first failure
+		(
+			DistroSourceCommand \
+				-v${MDSC_DETAIL:+v} \
+				--import-from-source --select-all-from-source \
+				--print ''  -v \
+				--build-all \
+				--print '' \
+		)
+		return
 	fi
-	
-	(
-		DistroSourceCommand \
-			-v${MDSC_DETAIL:+v} \
-			--import-from-source --select-all-from-source \
-			--print ''  -v \
-			--build-all \
-			--print '' \
-	)
+
+	echo "dependency-index: building with the awk parsers" >&2
+	ListDistroSequence.fn.sh --all > /dev/null
 }
 
 PrepareBuildDependencyIndex
-
