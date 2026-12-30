@@ -102,6 +102,9 @@ Content moved to "A credential-class provides value reaches the index whole", be
 - A number on record counts only in the same run of the host or its container, which `started.json` names. The clock is no proof of that: it can be set.
 - A failed list of processes is never an empty one: the stop tries again, and a reader says running.
 - `--task-put` runs any script its caller names. Whoever serves people calls it only for declared actions.
+- The consoles show its lines and tasks and stop one through `--manager-task-*`, which `LocalTools.ManagerTask.include` of `myx.distro-.local` answers by calling the program. The folder on the screen is `sh-lib/manager/SourceManagerScreen.Tasks.py`, a part that this package lists in `sh-lib/config/screen-parts.list`.
+- The line `build` holds what `--manager-build-start` starts: the ingest, the index or the whole build. The line `deploy` holds the deploys. The start of either is refused while the other line has a task, because a deploy sends what the build writes. The runner itself knows nothing of that: the rule stands in the two includes of `myx.distro-.local` that start them.
+- The build commands go on after a builder that failed and end with 0. So a task of the line `build` runs them through `LocalManagerBuildRun.sh` of `myx.distro-.local`, which asks `DistroBuildProblems` afterwards and fails where a problem stands.
 - `sh-test/SourceRunnerCheck.test.sh` is its check.
 
 ## MDCI change hooks: the direction

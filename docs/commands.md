@@ -22,7 +22,7 @@
 	- `RebuildActions.fn.sh` — regenerate the workspace `actions/` directory.
 	- `RebuildKnownHosts.fn.sh` — regenerate workspace `ssh/known_hosts` from project entries.
 - Run tasks:
-	- `DistroSourceRunner.fn.sh` — run scripts as tasks in lines, and read their state and output.
+	- `DistroSourceRunner.fn.sh` — run scripts as tasks in lines, and read their state and output. The manager console shows them in `Workspace (System)`, `Tasks and Lines`, and starts an ingest or a build as one by `Build...` in its list of projects.
 - Clean up:
 	- `CleanAllOutputs.fn.sh` — remove every generated artifact and cache.
 	- `CleanSourceToCached.fn.sh` — remove source-cache artifacts.

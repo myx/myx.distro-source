@@ -60,6 +60,8 @@
 		--task-output <task> <position>
 			Prints the output from that byte as JSON: the text, the next position, and
 			whether more may come. Output and errors are one stream.
+			A position below 0 counts from the end, and the answer then has "position", where
+			its text begins.
 
 		--task-stop <task> [<reason>]
 			Stops a task and prints its record. One that waits never starts. Of one at work,

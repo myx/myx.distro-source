@@ -385,18 +385,25 @@ def show_task(taskName):
 
 def show_output(taskName, positionText):
     taskPath = task_folder(taskName)
-    if not re.fullmatch("[0-9]{1,18}", positionText):
+    if not re.fullmatch("-?[0-9]{1,18}", positionText):
         raise RunnerRefusal("a position is a number of bytes: %s" % positionText)
     ## The state is read first: what is written after it is found by the next call.
     isAtWork = read_state(taskPath)["state"] in ("waiting", "running")
     with open(taskPath + "/output", "rb") as outputFile:
-        outputFile.seek(int(positionText))
+        startPosition = int(positionText) if int(positionText) >= 0 else max(0, os.fstat(outputFile.fileno()).st_size + int(positionText))
+        outputFile.seek(startPosition)
         pieceBytes = outputFile.read(PIECE_BYTES)
         isMore = isAtWork or bool(outputFile.read(1))
+    positionFacts = {}
+    if int(positionText) < 0:
+        ## Counted from the end, it may fall inside a character: the piece begins at the next one, and says where that is.
+        startPosition += len(pieceBytes) - len(pieceBytes.lstrip(bytes(range(0x80, 0xC0))))
+        pieceBytes = pieceBytes.lstrip(bytes(range(0x80, 0xC0)))
+        positionFacts = {"position": startPosition}
     ## A character cut in two by the end of the piece is left for the next one.
     pieceDecoder = codecs.getincrementaldecoder("utf-8")("replace")
     pieceText = pieceDecoder.decode(pieceBytes, final=not isMore)
-    print(json.dumps({"text": pieceText, "next": int(positionText) + len(pieceBytes) - len(pieceDecoder.getstate()[0]), "isMore": isMore}, ensure_ascii=False))
+    print(json.dumps({"text": pieceText, "next": startPosition + len(pieceBytes) - len(pieceDecoder.getstate()[0]), "isMore": isMore, **positionFacts}, ensure_ascii=False))
 
 
 def settle_lines():

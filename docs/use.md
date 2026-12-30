@@ -61,3 +61,26 @@ Start over from a clean tree:
 Ingesting source changes is not the same as building the distro. Use
 `DistroSourcePrepare` to refresh the index after an edit, and
 `BuildDistroFromSource` to produce deploy-ready output.
+
+## Tasks and lines
+
+`DistroSourceRunner.fn.sh` runs scripts as tasks. A task waits in a line until its turn, and it goes on after the console that asked for it is closed. Its output and its end are kept.
+
+List the lines, then the tasks:
+
+	DistroSourceRunner.fn.sh --line-list
+	DistroSourceRunner.fn.sh --task-list
+
+The Manager Console shows the same in `Workspace (System)` > `Tasks and Lines`, where a key stops a task. The Hub shows it under `Tasks and lines`.
+
+## Ingest and build from a screen
+
+In the Manager Console, `Build...` in the list of projects, key `b`, starts one of three:
+
+- the ingest, which takes in what changed in the source.
+- the index, made anew from the source.
+- the whole build, which writes `distro/` and `export/` anew.
+
+The Hub offers the same at the top of Deploys. Each runs as a task in the line `build`. The task fails where a step of the build failed, and its last lines name what is still wrong. A build and a deploy never run together when both are started this way. A build that somebody runs by hand is not noticed.
+
+Planned: the sync of the sources as a task, which first names each project with work that is not committed.

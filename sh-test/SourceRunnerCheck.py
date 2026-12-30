@@ -325,6 +325,10 @@ def output_is_read_from_a_position():
     open_gate("p1.gate")
     wait_state(taskName, "done")
     assert json.loads(call_runner("--task-output", taskName, "8")) == {"text": "И end", "next": 14, "isMore": False}
+    ## a position below 0 counts from the end, and one inside a character begins at the next
+    assert json.loads(call_runner("--task-output", taskName, "-6")) == {"text": "И end", "next": 14, "isMore": False, "position": 8}
+    assert json.loads(call_runner("--task-output", taskName, "-5")) == {"text": " end", "next": 14, "isMore": False, "position": 10}
+    assert json.loads(call_runner("--task-output", taskName, "-100")) == {"text": "one\ntwo\nИ end", "next": 14, "isMore": False, "position": 0}
     assert json.loads(call_runner("--task-output", taskName, "14")) == {"text": "", "next": 14, "isMore": False}
 
 
