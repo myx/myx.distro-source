@@ -43,9 +43,11 @@ MakeProjectSourceArchive(){
 	tar -czvf "$BUILT_DIR/project-source.tgz" \
 		${TAR_ARGS_GENERIC-} \
 		-C "$BASE_ROOT" \
-		"$PACK_ROOT"
+		"$PACK_ROOT" \
+	|| Distro DistroBuildProblems --add output 2211-project-source "$projectName" project-source.tgz "archive not packed"
 }
 
+Distro DistroBuildProblems --clear output 2211-project-source "$( Distro ListDistroProjects --select-changed )"
 ListDistroProvides --select-changed --filter-and-cut "source-process" \
 | { grep -e " project-source.tgz$" || : ; } \
 | cut -d" " -f1 \

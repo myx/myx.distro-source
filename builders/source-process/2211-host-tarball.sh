@@ -41,20 +41,20 @@ CheckMakeProjectHostTarball(){
 		mkdir -p "$BUILT_DIR"
 		
 		( \
-			cd "$SRC/.." ; \
+			cd "$SRC/.." && \
 			tar -cvjf "$BUILT_DIR/host-tarball.tbz" \
 				${TAR_ARGS_GENERIC-} \
 				$( [ ! -d "$SRC/host-freebsd/tarball" ] || echo "$PACK_ROOT/host-freebsd/tarball" ) \
 				$( [ ! -d "$SRC/host-macosx/tarball" ]  || echo "$PACK_ROOT/host-macosx/tarball" ) \
 				$( [ ! -d "$SRC/host-ubuntu/tarball" ]  || echo "$PACK_ROOT/host-ubuntu/tarball" ) \
 				"$PACK_ROOT/host/tarball"
-		)
-	 
-	 
-		echo done.
+		) \
+		&& echo done. \
+		|| Distro DistroBuildProblems --add output 2211-host-tarball "$projectName" host-tarball.tbz "archive not packed"
 	fi
 }
 
+Distro DistroBuildProblems --clear output 2211-host-tarball "$( Distro ListDistroProjects --select-changed )"
 ListDistroProvides --select-changed --filter-and-cut "source-process" \
 | { grep -e " host-tarball.tbz$" || [ $? -eq 1 ] ; } \
 | cut -d" " -f1 \
