@@ -14,9 +14,9 @@
 # The token after the project is a path under $MDSC_OUTPUT/<project>, so a build's
 # release directory reaches the share without being copied into a source tree.
 #
-# A building project publishes one tag per declaration, so the tag is written into
-# the line. Nothing rewrites the line when the fork moves to a new tag, and a tag
-# this line does not name is not published.
+# A building project publishes one tag per declaration. A `{NAME}` in either path
+# takes the project's setting NAME, so a tag is written once. A tag the line does
+# not name is not published.
 #
 # A file whose bytes have not changed is left alone, so a second build of an
 # unchanged tree publishes nothing and rsync reports no transfer. `--checksum` is
@@ -40,6 +40,16 @@ SyncBuiltExportsFromOutput(){
 	if [ -z "$DST" ] ; then
 		echo "⛔ ERROR: SyncBuiltExportsFromOutput: 'DST' argument is required!" >&2 ; return 1
 	fi
+
+	local settingName settingValue
+	while [[ "$SRC $DST" =~ \{([A-Za-z_][A-Za-z0-9_]*)\} ]] ; do
+		settingName="${BASH_REMATCH[1]}"
+		type DistroSource >/dev/null 2>&1 || . "${MDLT_ORIGIN:?}/myx/myx.distro-source/sh-lib/lib.distro-source.include"
+		# stdin is the dispatch tail's row list, which the reader must not consume
+		settingValue="$( DistroSourceProjectSetting "$projectName" "$settingName" < /dev/null )" || return 1
+		SRC="${SRC//"{$settingName}"/$settingValue}"
+		DST="${DST//"{$settingName}"/$settingValue}"
+	done
 
 	local BUILT_DIR="$MDSC_OUTPUT/$projectName"
 	local EXPORT_DST="$MMDAPP/.local/output-cache/export/$DST"

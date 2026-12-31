@@ -14,7 +14,8 @@
 ##   - a missing argument stops;
 ##   - the live declaration line parses into its three fields;
 ##   - two folder rows at one target each keep their own file;
-##   - a target that leaves the export root is refused, and writes nothing outside it.
+##   - a target that leaves the export root is refused, and writes nothing outside it;
+##   - a `{NAME}` in a line takes the project's setting NAME, and a missing setting stops the row.
 ## The rig refuses to report unless the builder under test is the file it names, so a run
 ## that never loaded its subject cannot print a pass line.
 set -u
@@ -196,6 +197,32 @@ rigCheck "does not claim it published" "$( grep -c 'published$' "$rigWork/row10.
 SyncBuiltExportsFromOutput "$rigProject" "camunda7-dist/x.pkg" "camunda7/control-tag/x.pkg" 2> "$rigWork/row11.err"
 rigCheck "the control target still lands inside the export root" \
 	"$( [ -f "$rigExport/camunda7/control-tag/x.pkg" ] && echo yes || echo no )" "yes"
+
+printf '\n== a {NAME} in the line takes the setting of the building project ==\n'
+# The reader is stubbed: its own check is SourceProjectSettingCheck.
+DistroSource(){ :; }
+DistroSourceProjectSetting(){
+	[ "$2" = "RIG_TAG" ] && [ -n "$rigTag" ] && printf '%s\n' "$rigTag" && return 0
+	echo "DistroSourceProjectSetting: $1 has no setting $2" >&2 ; return 1
+}
+rigFresh
+mkdir -p "$rigBuilt/$rigProject/camunda7-dist/7.24.0-fork.5" "$rigBuilt/$rigProject/camunda7-dist/7.24.0-fork.6"
+printf 'five\n' > "$rigBuilt/$rigProject/camunda7-dist/7.24.0-fork.5/x.pkg"
+printf 'six\n' > "$rigBuilt/$rigProject/camunda7-dist/7.24.0-fork.6/x.pkg"
+rigTag="7.24.0-fork.5"
+SyncBuiltExportsFromOutput "$rigProject" "camunda7-dist/{RIG_TAG}" "camunda7/{RIG_TAG}" 2> "$rigWork/row12.err"
+rigCheck "publishes under the tag of the setting" "$( cat "$rigExport/camunda7/7.24.0-fork.5/x.pkg" 2>/dev/null )" "five"
+rigTag="7.24.0-fork.6"
+SyncBuiltExportsFromOutput "$rigProject" "camunda7-dist/{RIG_TAG}" "camunda7/{RIG_TAG}" 2> "$rigWork/row13.err"
+rigCheck "changing the setting moves the next publish" "$( cat "$rigExport/camunda7/7.24.0-fork.6/x.pkg" 2>/dev/null )" "six"
+rigCheck "and the old tag stays" "$( cat "$rigExport/camunda7/7.24.0-fork.5/x.pkg" 2>/dev/null )" "five"
+rigFresh
+mkdir -p "$rigBuilt/$rigProject/camunda7-dist"
+rigTag=""
+SyncBuiltExportsFromOutput "$rigProject" "camunda7-dist" "camunda7/{RIG_TAG}" 2> "$rigWork/row14.err"
+rigCheck "a placeholder with no setting returns non-zero" "$?" "1"
+rigCheck "names the setting" "$( grep -c 'has no setting RIG_TAG' "$rigWork/row14.err" )" "1"
+rigCheck "and copies nothing" "$( find "$rigExport" -mindepth 1 | wc -l | tr -d ' ' )" "0"
 
 printf '\nRESULT: %s passed, %s failed\n' "$rigPass" "$rigFail"
 [ "$rigFail" -eq 0 ] || exit 1
