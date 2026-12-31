@@ -5,6 +5,9 @@
 
 set -e
 
+# the copy is from source/, so the lists are too, whatever tier is selected
+local MDSC_SOURCE="$MMDAPP/source"
+
 local NEW_CONTENT="$MMDAPP/.local/source-cache/new-content.index.txt"
 
 local TMP_SUFFIX="$$.tmp"

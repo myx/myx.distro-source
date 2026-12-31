@@ -29,6 +29,7 @@ DistroSourcePrepare(){
 		;;
 		--scan-source-changes)
 			shift
+			local MDSC_SOURCE="$MMDAPP/source"
 			{
 				. "$MDLT_ORIGIN/myx/myx.distro-source/sh-lib/source-prepare/ScanSourceNamespaces.include" \
 				| while IFS= read -r repositoryName; do

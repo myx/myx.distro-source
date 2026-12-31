@@ -42,6 +42,14 @@ rigCheck 'a good copy passes' "$rigStatus" 0
 rigCheck 'the sync copies the added file' "$( cat "$rigCache/ns/kept/added.txt" 2>/dev/null )" 'new content'
 rigCheck 'the sync marks the project changed' "$( cat "$rigApp/.local/source-cache/new-changed.index.txt" 2>/dev/null )" 'ns/kept'
 
+mkdir -p "$rigCache/ns/removed"
+printf 'Name: ns/removed\n' > "$rigCache/ns/removed/project.inf"
+printf 'late\n' > "$rigApp/source/ns/kept/late.txt"
+rigCached="$( MMDAPP="$rigApp" MDSC_SOURCE="$rigCache" MDSC_INMODE=source MDSC_OPTION=--distro-from-cached bash "$rigScript" --sync-cached-from-source 2>&1 )"
+rigStatus=$?
+rigCheck 'a cached selection passes with a project removed from source' "$rigStatus" 0
+rigCheck 'and still copies the added file' "$( cat "$rigCache/ns/kept/late.txt" 2>/dev/null )" 'late'
+
 mkdir -p "$rigWork/bin"
 printf "#!/bin/sh\nexit 23\n" > "$rigWork/bin/rsync"
 chmod +x "$rigWork/bin/rsync"
