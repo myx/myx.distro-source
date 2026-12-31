@@ -178,9 +178,7 @@ DistroSourceProjectContextVariables(){
 		return 0
 	fi
 	
-	variableNames="$( 
-		echo "$buildBuffer" | awk '/^## ## / { sub(/^## ## /, "") ; print ; }' | sort -u 
-	)"
+	variableNames="$( LC_ALL=C awk '/^## ## / { sub(/^## ## /, ""); if (!seen[$0]++) print; }' <<< "$buildBuffer" )"
 	
 	buildBuffer="`
 		for variableName in $variableNames ; do
