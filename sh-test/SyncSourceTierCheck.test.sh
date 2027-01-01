@@ -42,6 +42,19 @@ rigCheck 'a good copy passes' "$rigStatus" 0
 rigCheck 'the sync copies the added file' "$( cat "$rigCache/ns/kept/added.txt" 2>/dev/null )" 'new content'
 rigCheck 'the sync marks the project changed' "$( cat "$rigApp/.local/source-cache/new-changed.index.txt" 2>/dev/null )" 'ns/kept'
 
+rm -f "$rigApp/source/ns/kept/added.txt"
+rigRun --sync-cached-from-source > /dev/null
+rigCheck 'a removal marks the project changed' "$( cat "$rigApp/.local/source-cache/new-changed.index.txt" 2>/dev/null )" 'ns/kept'
+rigCheck 'and the cache no longer holds the removed file' "$( [ -e "$rigCache/ns/kept/added.txt" ] && echo yes || echo no )" 'no'
+
+mkdir -p "$rigApp/source/ns/gone"
+printf 'Name: ns/gone\n' > "$rigApp/source/ns/gone/project.inf"
+rigRun --sync-cached-from-source > /dev/null
+rigCheck 'a new project reaches the all-projects index' "$( grep -Fxc 'ns/gone' "$rigApp/.local/source-cache/all-projects.index.txt" 2>/dev/null )" 1
+rm -rf "$rigApp/source/ns/gone"
+rigRun --sync-cached-from-source > /dev/null
+rigCheck 'a removed project leaves the all-projects index' "$( grep -Fxc 'ns/gone' "$rigApp/.local/source-cache/all-projects.index.txt" 2>/dev/null )" 0
+
 mkdir -p "$rigCache/ns/removed"
 printf 'Name: ns/removed\n' > "$rigCache/ns/removed/project.inf"
 printf 'late\n' > "$rigApp/source/ns/kept/late.txt"
